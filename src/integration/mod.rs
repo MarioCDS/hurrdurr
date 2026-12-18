@@ -21,7 +21,8 @@ pub(crate) use env::{
 };
 pub(crate) use registry::{
     experimental_letta_integration_status, installed_integration_statuses,
-    integration_recommendations, integration_target_label, print_outdated_update_notice,
+    integration_recommendations, integration_target_label, integration_updates,
+    print_outdated_update_notice,
 };
 pub(crate) use types::{
     ExperimentalIntegrationStatus, IntegrationRecommendation, IntegrationStatus,

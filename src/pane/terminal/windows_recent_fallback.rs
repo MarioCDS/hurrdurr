@@ -86,8 +86,20 @@ pub(super) fn update_after_write(core: &mut GhosttyPaneCore) {
     let old_total = core.recent_fallback.last_scrollbar.map(|old| old.0);
     if primary_screen_active(core)
         && core.terminal.max_scrollback() > 0
-        && scrollbar.is_some_and(|metrics| old_total == Some(metrics.total) && at_bottom(metrics))
+        && scrollbar.is_some_and(|metrics| {
+            at_bottom(metrics) && old_total.unwrap_or(metrics.len) == metrics.total
+        })
     {
+        // With no history yet the primary screen already holds every row.
+        // Anchor it for the first scroll without allocating a render snapshot
+        // for every hidden shell. Scrolling, resizing or a fallback read will
+        // materialize the deferred rows through the normal recovery path.
+        if old_total.is_none() {
+            if let Some(metrics) = scrollbar {
+                core.terminal.track_row(metrics.len.saturating_sub(1) as u32);
+                core.recent_fallback.last_scrollbar = Some((metrics.total, metrics.len));
+            }
+        }
         core.recent_fallback.needs_refresh = true;
     } else {
         update(core);
@@ -170,10 +182,14 @@ fn visible_render_lines(
     let mut row_cells = crate::ghostty::RowCells::new()?;
     let mut rows = render_state.populate_row_iterator(&mut row_iterator)?;
     let mut lines = Vec::new();
+    let mut scratch = [0; 512];
     while rows.next() {
         let (soft_wrapped, wrap_continuation) = rows.wrap_state().unwrap_or((false, false));
         let mut cells = rows.populate_cells(&mut row_cells)?;
-        let text = ghostty_line_from_cells(&mut cells)?;
+        let text = match cells.ascii_row(&mut scratch) {
+            Some(line) => line.trim_end().to_owned(),
+            None => ghostty_line_from_cells(&mut cells)?,
+        };
         if !text.is_empty() {
             lines.push(RenderedLine {
                 text,
@@ -251,6 +267,62 @@ mod tests {
             soft_wrapped,
             wrap_continuation,
         }
+    }
+
+    #[test]
+    fn initial_prompt_is_recoverable_before_and_after_first_scroll() {
+        let (tx, _rx) = mpsc::channel(4);
+        let terminal = crate::ghostty::Terminal::new(40, 3, 10_000_000).unwrap();
+        let pane = GhosttyPaneTerminal::new(terminal, tx.clone()).unwrap();
+        let id = PaneId::from_raw(1);
+        pane.process_pty_bytes(id, 0, b"start", &tx);
+        {
+            let core = pane.core.lock().unwrap();
+            assert!(core.recent_fallback.needs_refresh);
+            assert!(core.recent_fallback.rows.is_empty());
+        }
+        pane.process_pty_bytes(id, 0, b"\r\nsecond\r\nthird\r\nfourth", &tx);
+        let core = pane.core.lock().unwrap();
+        assert_eq!(
+            recent_text(&core, 10, false).text,
+            "start\nsecond\nthird\nfourth\n"
+        );
+    }
+
+    #[test]
+    fn bulk_rows_match_cell_iterator_without_consuming_it() {
+        let (tx, _rx) = mpsc::channel(4);
+        let terminal = crate::ghostty::Terminal::new(40, 4, 1024).unwrap();
+        let pane = GhosttyPaneTerminal::new(terminal, tx.clone()).unwrap();
+        let text = "a  \x1b[31mred\x1b[0m \r\nwide \u{754c}\r\naccent e\u{301}";
+        pane.process_pty_bytes(PaneId::from_raw(1), 0, text.as_bytes(), &tx);
+        let mut core = pane.core.lock().unwrap();
+        let GhosttyPaneCore {
+            terminal,
+            render_state,
+            ..
+        } = &mut *core;
+        render_state.update(terminal).unwrap();
+        let mut it = crate::ghostty::RowIterator::new().unwrap();
+        let mut row_cells = crate::ghostty::RowCells::new().unwrap();
+        let mut rows = render_state.populate_row_iterator(&mut it).unwrap();
+        let mut i = 0;
+        while rows.next() {
+            let mut cells = rows.populate_cells(&mut row_cells).unwrap();
+            assert!(cells.ascii_row(&mut [0; 5]).is_none());
+            let mut scratch = [0; 40];
+            let bulk = cells.ascii_row(&mut scratch);
+            let full = ghostty_line_from_cells(&mut cells).unwrap();
+            match i {
+                0 | 3 => assert_eq!(bulk.unwrap().trim_end(), full),
+                _ => {
+                    assert!(bulk.is_none());
+                    assert!(full.starts_with(if i == 1 { "wide " } else { "accent " }));
+                }
+            }
+            i += 1;
+        }
+        assert_eq!(i, 4);
     }
 
     #[test]

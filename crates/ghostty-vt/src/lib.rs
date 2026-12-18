@@ -3476,6 +3476,23 @@ impl<'a> RowCellIter<'a> {
         unsafe { ffi::ghostty_render_state_row_cells_select(self.cells.raw, x).into_result() }
     }
 
+    /// Read all narrow ASCII cells including blanks. Does not advance the
+    /// iterator, so unsupported rows can always use normal grapheme decoding.
+    pub fn ascii_row<'b>(&self, scratch: &'b mut [u8]) -> Option<&'b str> {
+        let mut buffer = ffi::GhosttyBuffer {
+            ptr: scratch.as_mut_ptr(),
+            cap: scratch.len(),
+            len: 0,
+        };
+        // SAFETY: the row handle is live and scratch is writable for cap bytes.
+        // The native function neither retains the buffer nor changes the row.
+        if unsafe { ffi::ghostty_render_state_row_cells_ascii(self.cells.raw, &mut buffer) } {
+            std::str::from_utf8(scratch.get(..buffer.len)?).ok()
+        } else {
+            None
+        }
+    }
+
     /// Whether the current cell was never written: no text, default style,
     /// narrow, and no hyperlink. One read replaces the style and text lookups
     /// for the blank cells that fill most wide panes.

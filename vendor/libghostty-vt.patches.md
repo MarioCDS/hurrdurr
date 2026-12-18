@@ -245,3 +245,21 @@ Verify by comparing idle Windows commit with one and eight panes, running
 history, compression, resize and pane output. Remove when the vendored
 implementation allocates only the necessary viewport pages on Windows or
 can reserve unused pages without charging Windows commit.
+
+## 0009 read narrow ASCII rows in bulk
+
+The active patch is `vendor/patches/libghostty-vt/0009-ascii-rows.patch`.
+It changes `include/ghostty/vt/render.h`, `src/lib_vt.zig`,
+`src/terminal/c/main.zig` and `src/terminal/c/render.zig` under
+`vendor/libghostty-vt` at base `44f2a44df7e8c4a0c6df3f7d872ef3d7ead88e51`.
+This is a local Windows performance change. No HurrDurr issue, upstream
+discussion or upstream pull request was opened.
+
+The recent-output fallback previously queried each cell several times
+across the FFI boundary. Copy narrow ASCII rows in one call. Leave the
+iterator untouched for mixed Unicode, complex cells and short buffers.
+
+Verify with `cargo test --locked --bin hurrdurr -- windows_recent_fallback`
+on Windows and compare CPU seconds for simultaneous output in eight panes.
+Remove the patch and use the upstream facility once it can read row text
+in bulk with matching blank, width, grapheme and iterator semantics.

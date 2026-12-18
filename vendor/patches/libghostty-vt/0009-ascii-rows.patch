@@ -1,0 +1,70 @@
+diff --git a/vendor/libghostty-vt/include/ghostty/vt/render.h b/vendor/libghostty-vt/include/ghostty/vt/render.h
+index f6b5e22..9a985ba 100644
+--- a/vendor/libghostty-vt/include/ghostty/vt/render.h
++++ b/vendor/libghostty-vt/include/ghostty/vt/render.h
+@@ -805,6 +805,13 @@ typedef enum GHOSTTY_ENUM_TYPED {
+  */
+ GHOSTTY_API bool ghostty_render_state_row_cells_next(GhosttyRenderStateRowCells cells);
+
++/** Copy an ASCII row into a valid caller buffer without advancing the iterator.
++ * False indicates an unsupported row or insufficient capacity. Ignore all
++ * buffer contents in this case and use the normal cell iterator.
++ */
++GHOSTTY_API bool ghostty_render_state_row_cells_ascii(GhosttyRenderStateRowCells cells,
++                                                      GhosttyBuffer *out);
++
+ /**
+  * Move a render-state row cells iterator to a specific column.
+  *
+diff --git a/vendor/libghostty-vt/src/lib_vt.zig b/vendor/libghostty-vt/src/lib_vt.zig
+index 05bc0ba..b9411f2 100644
+--- a/vendor/libghostty-vt/src/lib_vt.zig
++++ b/vendor/libghostty-vt/src/lib_vt.zig
+@@ -307,6 +307,7 @@ comptime {
+             @export(&c.render_state_row_set, .{ .name = "ghostty_render_state_row_set" });
+             @export(&c.render_state_row_iterator_free, .{ .name = "ghostty_render_state_row_iterator_free" });
+             @export(&c.render_state_row_cells_new, .{ .name = "ghostty_render_state_row_cells_new" });
++            @export(&c.render_state_row_cells_ascii, .{ .name = "ghostty_render_state_row_cells_ascii" });
+             @export(&c.render_state_row_cells_next, .{ .name = "ghostty_render_state_row_cells_next" });
+             @export(&c.render_state_row_cells_select, .{ .name = "ghostty_render_state_row_cells_select" });
+             @export(&c.render_state_row_cells_get, .{ .name = "ghostty_render_state_row_cells_get" });
+diff --git a/vendor/libghostty-vt/src/terminal/c/main.zig b/vendor/libghostty-vt/src/terminal/c/main.zig
+index 5ac299a..0272f7f 100644
+--- a/vendor/libghostty-vt/src/terminal/c/main.zig
++++ b/vendor/libghostty-vt/src/terminal/c/main.zig
+@@ -101,6 +101,7 @@ pub const render_state_row_get_multi = render.row_get_multi;
+ pub const render_state_row_set = render.row_set;
+ pub const render_state_row_iterator_free = render.row_iterator_free;
+ pub const render_state_row_cells_new = render.row_cells_new;
++pub const render_state_row_cells_ascii = render.row_cells_ascii;
+ pub const render_state_row_cells_next = render.row_cells_next;
+ pub const render_state_row_cells_select = render.row_cells_select;
+ pub const render_state_row_cells_get = render.row_cells_get;
+diff --git a/vendor/libghostty-vt/src/terminal/c/render.zig b/vendor/libghostty-vt/src/terminal/c/render.zig
+index c108456..75fcc19 100644
+--- a/vendor/libghostty-vt/src/terminal/c/render.zig
++++ b/vendor/libghostty-vt/src/terminal/c/render.zig
+@@ -624,6 +624,23 @@ pub fn row_cells_new(
+     return .success;
+ }
+
++/// Copy a simple row without moving the caller's cell iterator. If a
++/// grapheme, non-ASCII scalar or spacer needs special handling, the caller
++/// can still walk the complete row with the ordinary iterator.
++pub fn row_cells_ascii(cells_: RowCells, out: *lib.Buffer) callconv(lib.calling_conv) bool {
++    const cells = cells_ orelse return false;
++    const dest = out.ptr orelse return false;
++    if (out.cap < cells.raws.len) return false;
++    for (cells.raws, 0..) |cell, x| {
++        if (cell.wide != .narrow or cell.hasGrapheme()) return false;
++        const cp = if (cell.hasText()) cell.codepoint() else ' ';
++        if (cp >= 0x80) return false;
++        dest[x] = @intCast(cp);
++    }
++    out.len = cells.raws.len;
++    return true;
++}
++
+ pub fn row_cells_next(cells_: RowCells) callconv(lib.calling_conv) bool {
+     const cells = cells_ orelse return false;
+     // The none sentinel wraps to zero.

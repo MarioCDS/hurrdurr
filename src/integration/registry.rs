@@ -234,24 +234,30 @@ pub(crate) fn installed_integration_statuses() -> Vec<super::IntegrationStatus> 
         .collect()
 }
 
-pub(crate) fn integration_recommendations() -> Vec<super::IntegrationRecommendation> {
-    let mut recommendations = integration_specs()
+fn recommendation(status: super::IntegrationStatus) -> super::IntegrationRecommendation {
+    super::IntegrationRecommendation {
+        target: status.target,
+        label: integration_target_label(status.target),
+        command: integration_target_command(status.target),
+        available: status.state != super::IntegrationStatusKind::NotInstalled,
+        path: status.path,
+        state: status.state,
+    }
+}
+
+// AppState only needs the update badge. Its inputs are installed hook files,
+// never PATH. The settings dialog and API always request a fresh full list.
+pub(crate) fn integration_updates() -> Vec<super::IntegrationRecommendation> {
+    outdated_installed_integrations()
         .into_iter()
-        .filter_map(|(target, path, expected_version)| {
-            if !integration_target_supported(target) {
-                return None;
-            }
-            let path = path.ok()?;
-            let status = integration_status_at(target, path.clone(), expected_version);
-            Some(super::IntegrationRecommendation {
-                target,
-                label: integration_target_label(target),
-                command: integration_target_command(target),
-                available: status.state != super::IntegrationStatusKind::NotInstalled,
-                path,
-                state: status.state,
-            })
-        })
+        .map(recommendation)
+        .collect()
+}
+
+pub(crate) fn integration_recommendations() -> Vec<super::IntegrationRecommendation> {
+    let mut recommendations = installed_integration_statuses()
+        .into_iter()
+        .map(recommendation)
         .collect::<Vec<_>>();
     // Only search PATH for targets whose status does not already establish
     // availability. Never cache PATH results across explicit refreshes.

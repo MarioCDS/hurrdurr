@@ -805,6 +805,13 @@ typedef enum GHOSTTY_ENUM_TYPED {
  */
 GHOSTTY_API bool ghostty_render_state_row_cells_next(GhosttyRenderStateRowCells cells);
 
+/** Copy an ASCII row into a valid caller buffer without advancing the iterator.
+ * False indicates an unsupported row or insufficient capacity. Ignore all
+ * buffer contents in this case and use the normal cell iterator.
+ */
+GHOSTTY_API bool ghostty_render_state_row_cells_ascii(GhosttyRenderStateRowCells cells,
+                                                      GhosttyBuffer *out);
+
 /**
  * Move a render-state row cells iterator to a specific column.
  *

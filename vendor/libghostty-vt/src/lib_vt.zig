@@ -307,6 +307,7 @@ comptime {
             @export(&c.render_state_row_set, .{ .name = "ghostty_render_state_row_set" });
             @export(&c.render_state_row_iterator_free, .{ .name = "ghostty_render_state_row_iterator_free" });
             @export(&c.render_state_row_cells_new, .{ .name = "ghostty_render_state_row_cells_new" });
+            @export(&c.render_state_row_cells_ascii, .{ .name = "ghostty_render_state_row_cells_ascii" });
             @export(&c.render_state_row_cells_next, .{ .name = "ghostty_render_state_row_cells_next" });
             @export(&c.render_state_row_cells_select, .{ .name = "ghostty_render_state_row_cells_select" });
             @export(&c.render_state_row_cells_get, .{ .name = "ghostty_render_state_row_cells_get" });

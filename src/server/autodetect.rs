@@ -260,7 +260,8 @@ fn build_server_daemon_command(exe: PathBuf) -> Command {
 /// or the timeout elapses. Returns an error if the server doesn't become
 /// ready within the timeout.
 pub fn wait_for_server_socket(socket_path: &Path, timeout: Duration) -> io::Result<()> {
-    let deadline = std::time::Instant::now() + timeout;
+    let started = std::time::Instant::now();
+    let deadline = started + timeout;
 
     while std::time::Instant::now() < deadline {
         #[cfg(windows)]
@@ -274,7 +275,14 @@ pub fn wait_for_server_socket(socket_path: &Path, timeout: Duration) -> io::Resu
             info!(path = %socket_path.display(), "server socket ready");
             return Ok(());
         }
-        std::thread::sleep(SOCKET_POLL_INTERVAL);
+        // Fresh local pipes often appear between the first two 50 ms polls.
+        // Keep slow starts on the ordinary cadence and stop polling after attach.
+        let interval = if cfg!(windows) && started.elapsed() < Duration::from_millis(500) {
+            Duration::from_millis(8)
+        } else {
+            SOCKET_POLL_INTERVAL
+        };
+        std::thread::sleep(interval);
     }
 
     Err(io::Error::new(

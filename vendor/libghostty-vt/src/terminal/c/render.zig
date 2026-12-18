@@ -624,6 +624,23 @@ pub fn row_cells_new(
     return .success;
 }
 
+/// Copy a simple row without moving the caller's cell iterator. If a
+/// grapheme, non-ASCII scalar or spacer needs special handling, the caller
+/// can still walk the complete row with the ordinary iterator.
+pub fn row_cells_ascii(cells_: RowCells, out: *lib.Buffer) callconv(lib.calling_conv) bool {
+    const cells = cells_ orelse return false;
+    const dest = out.ptr orelse return false;
+    if (out.cap < cells.raws.len) return false;
+    for (cells.raws, 0..) |cell, x| {
+        if (cell.wide != .narrow or cell.hasGrapheme()) return false;
+        const cp = if (cell.hasText()) cell.codepoint() else ' ';
+        if (cp >= 0x80) return false;
+        dest[x] = @intCast(cp);
+    }
+    out.len = cells.raws.len;
+    return true;
+}
+
 pub fn row_cells_next(cells_: RowCells) callconv(lib.calling_conv) bool {
     const cells = cells_ orelse return false;
     // The none sentinel wraps to zero.
