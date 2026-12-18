@@ -115,6 +115,7 @@ impl ClientShellConfig {
         Self {
             show_tab_numbers: config.ui.show_tab_numbers,
             sidebar_right: config.ui.sidebar_right,
+            chat: crate::chat::switches(config),
             sidebar_width: config.ui.sidebar_width,
             sidebar_min_width: config.ui.sidebar_min_width,
             sidebar_max_width: config.ui.sidebar_max_width,
@@ -316,6 +317,11 @@ impl ClientShellConfig {
         let mut diagnostics = load_diagnostics.to_vec();
         let invalid_section =
             |section: &str| invalid_sections.iter().any(|invalid| invalid == section);
+        for (i, (section, _, _)) in crate::chat::OPTIONS.iter().enumerate() {
+            if !invalid_section(section) {
+                self.chat[i] = crate::chat::switches(config)[i];
+            }
+        }
 
         if !invalid_section("keys")
             && self.keybinding_source != ClientShellKeybindingSource::Endpoint

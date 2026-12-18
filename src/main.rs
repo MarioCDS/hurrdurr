@@ -1,7 +1,7 @@
 use std::io;
 
 // The upstream version remains available for endpoint compatibility.
-const FORK_VERSION: &str = "0.5.0";
+const FORK_VERSION: &str = "0.6.0";
 
 pub(crate) const HERDR_ENV_VAR: &str = "HERDR_ENV";
 pub(crate) const HERDR_ENV_VALUE: &str = "1";
@@ -20,6 +20,7 @@ mod api;
 mod app;
 mod build_info;
 mod checksum;
+mod chat;
 mod cli;
 mod client;
 mod config;
@@ -630,6 +631,7 @@ fn main() -> io::Result<()> {
         println!("       hurrdurr channel <subcommand> ...");
         println!("       hurrdurr workspace <subcommand> ...");
         println!("       hurrdurr worktree <subcommand> ...");
+        println!("       hurrdurr chat codex|claude [--resume ID]");
         println!("       hurrdurr jj list | add NAME DIRECTORY | open NAME | forget NAME");
         println!("       hurrdurr tab <subcommand> ...");
         println!("       hurrdurr notification <subcommand> ...");

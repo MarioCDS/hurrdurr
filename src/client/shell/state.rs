@@ -13,6 +13,7 @@ pub(crate) enum ClientShellKeybindingSource {
 }
 
 pub(crate) struct ClientShellConfig {
+    pub(super) chat: crate::chat::Switches,
     pub(super) sidebar_right: bool,
     pub(super) show_tab_numbers: bool,
     pub(super) sidebar_width: u16,
@@ -392,6 +393,7 @@ pub(super) enum ClientSettingsSection {
     Sound,
     Toast,
     Integrations,
+    Chat,
 }
 
 impl ClientSettingsSection {
@@ -401,6 +403,7 @@ impl ClientSettingsSection {
         Self::Sound,
         Self::Toast,
         Self::Integrations,
+        Self::Chat,
     ];
 
     pub(super) fn label(self) -> &'static str {
@@ -410,6 +413,7 @@ impl ClientSettingsSection {
             Self::Sound => "sound",
             Self::Toast => "toasts",
             Self::Integrations => "integrations",
+            Self::Chat => "chat",
         }
     }
 }

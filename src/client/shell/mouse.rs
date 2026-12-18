@@ -1546,6 +1546,7 @@ impl ClientShellState {
                         Some(ClientShellOverlay::Settings(ClientSettingsOverlay {
                             section: ClientSettingsSection::Indicators
                                 | ClientSettingsSection::Sound
+                                | ClientSettingsSection::Chat
                                 | ClientSettingsSection::Toast,
                             ..
                         }))

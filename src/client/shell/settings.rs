@@ -51,7 +51,7 @@ impl ClientShellState {
             ClientSettingsSection::Indicators => indicator_index(self.config.status_indicators),
             ClientSettingsSection::Sound => usize::from(!self.config.sound_enabled),
             ClientSettingsSection::Toast => toast_index(self.config.toast_delivery),
-            ClientSettingsSection::Integrations => 0,
+            ClientSettingsSection::Integrations | ClientSettingsSection::Chat => 0,
         }
     }
 
@@ -98,6 +98,7 @@ impl ClientShellState {
             Some(ClientShellOverlay::Settings(settings)) => match settings.section {
                 ClientSettingsSection::Theme => crate::config::THEME_NAMES.len(),
                 ClientSettingsSection::Indicators | ClientSettingsSection::Sound => 2,
+                ClientSettingsSection::Chat => crate::chat::OPTIONS.len(),
                 ClientSettingsSection::Toast => 4,
                 ClientSettingsSection::Integrations => settings.integrations.len(),
             },
@@ -221,6 +222,12 @@ impl ClientShellState {
                     crate::config::ConfigEdit::ToastDelivery(delivery),
                     outcome,
                 );
+            }
+            ClientSettingsSection::Chat => {
+                if let Some(&(group, key, _)) = crate::chat::OPTIONS.get(selected) {
+                    let enabled = !self.config.chat[selected];
+                    self.save_settings_edit(crate::config::ConfigEdit::Chat(group, key, enabled), outcome);
+                }
             }
             ClientSettingsSection::Integrations => self.install_recommended_integrations(outcome),
         }

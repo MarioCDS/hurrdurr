@@ -318,6 +318,7 @@ pub struct Config {
     pub server: ServerConfig,
     pub update: UpdateConfig,
     pub keys: KeysConfig,
+    pub context: crate::chat::Context,
     pub ui: UiConfig,
     pub worktrees: WorktreesConfig,
     pub advanced: AdvancedConfig,

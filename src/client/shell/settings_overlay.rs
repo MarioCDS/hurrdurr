@@ -37,6 +37,7 @@ pub(super) fn render_settings_overlay(
     buffer: &mut Buffer,
     settings: &ClientSettingsOverlay,
     integration_updates_available: bool,
+    chat: &crate::chat::Switches,
     palette: &Palette,
 ) -> Option<OverlayRender> {
     let integration_height = 14u16
@@ -193,6 +194,23 @@ pub(super) fn render_settings_overlay(
                 palette,
                 &mut choice_hits,
             );
+        }
+        ClientSettingsSection::Chat => {
+            let count = usize::from(content.height);
+            let start = (settings.selected + 1).saturating_sub(count);
+            for (row, (i, (_, _, name))) in crate::chat::OPTIONS.iter().enumerate()
+                .skip(start).take(count).enumerate()
+            {
+                let rect = Rect::new(content.x, content.y + row as u16, content.width, 1);
+                let label = format!("[{}] {name}", if chat[i] { "x" } else { " " });
+                draw_choice(buffer, rect, &label, settings.selected == i, false, palette);
+                choice_hits.push((rect, i));
+            }
+            if count > chat.len() + 1 {
+                put_text(buffer, content.x, content.y + chat.len() as u16 + 1, content.width,
+                    "   Start in a pane with hurrdurr chat codex or hurrdurr chat claude",
+                    Style::default().fg(palette.overlay1).bg(palette.panel_bg));
+            }
         }
         ClientSettingsSection::Integrations => {
             render_integrations(buffer, content, settings, palette);

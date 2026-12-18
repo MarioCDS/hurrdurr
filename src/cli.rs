@@ -104,6 +104,9 @@ pub fn maybe_run(args: &[String]) -> std::io::Result<CommandOutcome> {
         return Ok(CommandOutcome::NotCli);
     };
 
+    if command == "chat" {
+        return crate::chat::run(&args[2..]).map(CommandOutcome::Handled);
+    }
     if command == "jj" {
         return jj::run(&args[2..]).map(CommandOutcome::Handled);
     }
