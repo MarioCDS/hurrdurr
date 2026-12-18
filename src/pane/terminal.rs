@@ -3129,26 +3129,45 @@ fn ghostty_line_from_cells(
     cells: &mut crate::ghostty::RowCellIter<'_>,
 ) -> Result<String, crate::ghostty::Error> {
     let mut line = String::new();
+    let mut bytes = Vec::new();
+    let mut symbol = String::new();
     while cells.next() {
-        line.push_str(&ghostty_cell_symbol(cells)?);
+        ghostty_cell_symbol_into(cells, &mut bytes, &mut symbol)?;
+        line.push_str(&symbol);
     }
-    Ok(line.trim_end().to_string())
+    // Keep blank and short lines from retaining a full row of spaces.
+    line.truncate(line.trim_end().len());
+    if line.len() < line.capacity() / 2 {
+        line.shrink_to_fit();
+    }
+    Ok(line)
 }
 
 fn ghostty_cell_symbol(
     cells: &crate::ghostty::RowCellIter<'_>,
 ) -> Result<String, crate::ghostty::Error> {
-    if cells.wide()? == crate::ghostty::CellWide::SpacerTail {
-        return Ok(String::new());
-    }
-    let text = cells.grapheme_text()?;
-    if text.chars().next().map(u32::from) == Some(crate::ghostty::KITTY_UNICODE_PLACEHOLDER) {
-        return Ok(" ".to_string());
-    }
-    if text.is_empty() {
-        return Ok(" ".to_string());
-    }
+    let mut text = String::new();
+    ghostty_cell_symbol_into(cells, &mut Vec::new(), &mut text)?;
     Ok(text)
+}
+
+fn ghostty_cell_symbol_into(
+    cells: &crate::ghostty::RowCellIter<'_>,
+    bytes: &mut Vec<u8>,
+    text: &mut String,
+) -> Result<(), crate::ghostty::Error> {
+    if cells.wide()? == crate::ghostty::CellWide::SpacerTail {
+        text.clear();
+        return Ok(());
+    }
+    cells.grapheme_text_into(bytes, text)?;
+    if text.is_empty()
+        || text.chars().next().map(u32::from) == Some(crate::ghostty::KITTY_UNICODE_PLACEHOLDER)
+    {
+        text.clear();
+        text.push(' ');
+    }
+    Ok(())
 }
 
 pub(super) fn ghostty_blank_symbol_for_width(wide: crate::ghostty::CellWide) -> &'static str {

@@ -15,8 +15,8 @@ jobs:
           - profile: compact
             rust_opt: z
             vt_opt: ReleaseSmall
-          - profile: balanced
-            rust_opt: s
+          - profile: fastvt
+            rust_opt: z
             vt_opt: ReleaseFast
     env:
       RUST_TOOLCHAIN_VERSION: "1.96.1"
@@ -26,7 +26,7 @@ jobs:
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
       CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ matrix.rust_opt }}
       CARGO_PROFILE_RELEASE_STRIP: symbols
-      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C link-arg=/OPT:REF,ICF"
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C link-arg=/OPT:REF,ICF=10 --remap-path-prefix=C:\\Users\\runneradmin\\.cargo\\registry\\src=deps"
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
@@ -105,6 +105,7 @@ jobs:
           cargo test --locked --bin herdr --target x86_64-pc-windows-msvc -- --test-threads=1 detect::manifest::tests:: windows_foreground_observation windows_quiet_shell
           command_available_finds_windows_command_shims qodercli_availability integration_recommendations_mark_standalone
           pane_scrollback_controls recent_ansi_can_read_styled_scrollback resize_that_removes_scrollback
+          windows_recent_fallback::tests:: windows_process_tree process_pty_bytes
 
       - name: Verify native scrollback growth, compression and resizing
-        run: cargo test --locked -p ghostty-vt --lib --target x86_64-pc-windows-msvc -- --test-threads=1 scrollback raw_resize_preserves_content
+        run: cargo test --locked -p ghostty-vt --lib --target x86_64-pc-windows-msvc -- --test-threads=1 scrollback raw_resize_preserves_content grapheme wide_chars

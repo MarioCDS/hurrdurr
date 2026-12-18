@@ -211,11 +211,11 @@ pub(crate) fn wait_client_stream_readable(
 ) -> std::io::Result<()> {
     // Sync named pipes have no read timeout. The caller peeks before each read and checks its
     // cancellation flag between polls, including when a frame arrives in several fragments.
-    // Keep rapid polling throughout a burst. After ~100 ms of silence,
+    // Keep rapid polling throughout a burst. After ~48 ms of silence,
     // avoid waking the reader 500 times per second while waiting for input.
     let delay = match empty_polls {
-        0..=23 => 2,
-        24..=39 => 4,
+        0..=11 => 2,
+        12..=17 => 4,
         _ => 12,
     };
     std::thread::sleep(Duration::from_millis(delay));
@@ -1032,13 +1032,15 @@ struct WindowsProcessEntry {
     pid: u32,
     parent_pid: u32,
     name: String,
-    command: OnceLock<WindowsProcessCommand>,
+    // A snapshot covers the whole machine, but normally only the shell
+    // and its children need command metadata.
+    command: OnceLock<Box<WindowsProcessCommand>>,
 }
 
 impl WindowsProcessEntry {
     fn command(&self) -> &WindowsProcessCommand {
         self.command
-            .get_or_init(|| read_process_command(self.pid, &self.name))
+            .get_or_init(|| Box::new(read_process_command(self.pid, &self.name)))
     }
 }
 
@@ -5269,11 +5271,11 @@ mod tests {
     ) -> super::WindowsProcessEntry {
         let command = super::OnceLock::new();
         command
-            .set(super::WindowsProcessCommand::from_cmdline(
+            .set(Box::new(super::WindowsProcessCommand::from_cmdline(
                 name,
                 Some(creation_time),
                 None,
-            ))
+            )))
             .unwrap();
         super::WindowsProcessEntry {
             pid,
@@ -5292,12 +5294,12 @@ mod tests {
     ) -> super::WindowsProcessEntry {
         let command = super::OnceLock::new();
         command
-            .set(super::WindowsProcessCommand {
+            .set(Box::new(super::WindowsProcessCommand {
                 creation_time,
                 argv0: argv.first().map(|value| (*value).to_string()),
                 argv: Some(argv.iter().map(|value| (*value).to_string()).collect()),
                 cmdline: Some(argv.join(" ")),
-            })
+            }))
             .unwrap();
         super::WindowsProcessEntry {
             pid,
