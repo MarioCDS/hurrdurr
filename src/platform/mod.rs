@@ -424,6 +424,14 @@ mod remote_bridge;
 mod remote_bridge_tests;
 #[cfg(unix)]
 mod unix_common;
+
+#[cfg(unix)]
+pub(crate) use unix_common::chat_nonce;
+
+#[cfg(not(any(windows, unix)))]
+pub(crate) fn chat_nonce() -> std::io::Result<String> {
+    Err(std::io::Error::other("handoff unavailable on this platform"))
+}
 /// Other Unix platforms keep their existing input admission policy.
 /// Their _PC_MAX_CANON values need not describe the actual queue capacity.
 #[cfg(all(unix, not(target_os = "macos")))]

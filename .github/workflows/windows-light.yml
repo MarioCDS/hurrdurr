@@ -138,10 +138,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          git worktree add --detach "$env:RUNNER_TEMP/r5" 67819825727bebf707dd5f8bbd047a40af332934
+          git worktree add --detach "$env:RUNNER_TEMP/v050" 5541e3a19949bffface6495139c02289681a1b3f
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:CARGO_TARGET_DIR = "$env:RUNNER_TEMP/scale-target"
-          foreach ($dir in @("$env:RUNNER_TEMP/r5", $env:GITHUB_WORKSPACE)) {
+          foreach ($dir in @("$env:RUNNER_TEMP/v050", $env:GITHUB_WORKSPACE)) {
             Push-Location $dir
             git rev-parse HEAD
             cargo test --release --locked --bin herdr server::render_scale_benchmark::render_scale_profile -- --ignored --nocapture --test-threads=1

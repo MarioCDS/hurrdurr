@@ -5476,3 +5476,9 @@ mod tests {
         }
     }
 }
+
+pub(crate) fn chat_nonce() -> std::io::Result<String> {
+    let guid = unsafe { ::windows::Win32::System::Com::CoCreateGuid() }
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
+    Ok(format!("{:032x}", guid.to_u128()))
+}

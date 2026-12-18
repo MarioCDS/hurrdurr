@@ -11,11 +11,12 @@ use crate::config::Config;
 #[serde(default)]
 pub(crate) struct Context {
     pub enabled: bool,
-    auto_handoff: bool,
+    automatic_handoff: bool,
     review_summary: bool,
-    warn_percent: u8,
-    handoff_percent: u8,
-    critical_percent: u8,
+    preserve_previous_chat: bool,
+    warning_threshold: u8,
+    handoff_threshold: u8,
+    critical_threshold: u8,
     codex_window: Option<u64>,
     claude_window: Option<u64>,
 }
@@ -24,11 +25,12 @@ impl Default for Context {
     fn default() -> Self {
         Self {
             enabled: false,
-            auto_handoff: false,
+            automatic_handoff: false,
             review_summary: true,
-            warn_percent: 70,
-            handoff_percent: 85,
-            critical_percent: 95,
+            preserve_previous_chat: true,
+            warning_threshold: 70,
+            handoff_threshold: 85,
+            critical_threshold: 95,
             codex_window: None,
             claude_window: None,
         }
@@ -37,18 +39,21 @@ impl Default for Context {
 
 pub(crate) const OPTIONS: &[(&str, &str, &str)] = &[
     ("context", "enabled", "Context warnings and handoff"),
-    ("context", "auto_handoff", "  Auto handoff after a completed turn"),
+    ("context", "automatic_handoff", "  Auto handoff after a completed turn"),
     ("context", "review_summary", "  Review summary before opening a tab"),
+    ("context", "preserve_previous_chat", "  Keep previous tab open"),
     ("model_advisor", "enabled", "Model and effort recommendations"),
     ("model_advisor", "suggest_downgrade", "  Suggest lower effort for simple tasks"),
     ("model_advisor", "suggest_upgrade", "  Suggest higher effort for complex tasks"),
+    ("model_advisor", "automatic_switching", "  Automatically apply suggestions"),
 ];
 pub(crate) type Switches = [bool; OPTIONS.len()];
 
 pub(crate) fn switches(c: &Config) -> Switches {
     [
-        c.context.enabled, c.context.auto_handoff, c.context.review_summary,
-        c.model_advisor.enabled, c.model_advisor.suggest_downgrade, c.model_advisor.suggest_upgrade,
+        c.context.enabled, c.context.automatic_handoff, c.context.review_summary,
+        c.context.preserve_previous_chat, c.model_advisor.enabled, c.model_advisor.suggest_downgrade, c.model_advisor.suggest_upgrade,
+        c.model_advisor.automatic_switching,
     ]
 }
 
@@ -112,6 +117,7 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
     };
     println!("HurrDurr / {}    /context    /handoff    /exit", provider.name());
     let mut monitor = usage::Monitor::default();
+    println!("One request per line. /help for commands. Settings > chat controls both assistants.");
     while let Some(line) = input("> ")? {
         let config = Config::load().config;
         let ctx = &config.context;
@@ -132,10 +138,25 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
                 advisor::preview(&cmd[7..], &config.model_advisor, provider);
                 continue;
             }
-            "/handoff" => {
-                if let Err(e) = handoff::start(provider, session.as_deref(), ctx, false) {
-                    eprintln!("Handoff stopped. {e}");
+            "/profile" => {
+                println!("HurrDurr overrides  {}", profile.display());
+                continue;
+            }
+            "/default" => {
+                profile = advisor::Profile::default();
+                println!("No model or effort flags on subsequent requests unless switched again.");
+                continue;
+            }
+            "/handoff" | "/compact" => {
+                handoff::handle(provider, &mut session, &mut pending, ctx, &mut monitor,
+                    false, line == "/compact");
+                continue;
+            }
+            "/settings" => {
+                for ((_, _, label), enabled) in OPTIONS.iter().zip(switches(&config)) {
+                    println!("[{}] {label}", if enabled { "x" } else { " " });
                 }
+                println!("Change under Settings > chat or in {}", crate::config::config_path().display());
                 continue;
             }
             "/notes" => {
@@ -147,7 +168,8 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
                 continue;
             }
             cmd if cmd.starts_with('/') => {
-                println!("/context    /handoff    /notes    /discard    /check TEXT    /exit");
+                println!("/context   /handoff   /compact   /notes   /discard   /exit");
+                println!("/check TEXT   /profile   /default   /settings");
                 continue;
             }
             _ => {}
@@ -156,7 +178,7 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
             continue;
         };
         let prompt = handoff::prompt(pending.as_deref(), &line);
-        let reply = match agent::turn(provider, session.as_deref(), &prompt, ctx, &next) {
+        let reply = match agent::turn(provider, session.as_deref(), &prompt, ctx, &next, false) {
             Ok(reply) => reply,
             Err(error) => {
                 eprintln!("{}: {error}", provider.name());
@@ -168,11 +190,11 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
         println!("{}", reply.text);
         session = Some(reply.id);
         if ctx.enabled {
-            let level = monitor.observe(reply.usage, ctx);
-            if level >= 2 {
-                if let Err(e) = handoff::start(provider, session.as_deref(), ctx, ctx.auto_handoff) {
-                    eprintln!("Handoff stopped. {e}");
-                }
+            // Honor a settings change made while this turn was in flight.
+            let latest = Config::load().config.context;
+            if latest.enabled && monitor.observe(reply.usage, &latest) >= 2 {
+                handoff::handle(provider, &mut session, &mut pending, &latest, &mut monitor,
+                    latest.automatic_handoff && ctx.automatic_handoff, false);
             }
         }
     }

@@ -7,6 +7,7 @@ pub(crate) struct Advisor {
     pub enabled: bool,
     pub suggest_downgrade: bool,
     pub suggest_upgrade: bool,
+    pub automatic_switching: bool,
     minimum_confidence: f64,
     classifier: Option<String>,
     codex_simple_model: Option<String>,
@@ -21,6 +22,7 @@ impl Default for Advisor {
             enabled: false,
             suggest_downgrade: true,
             suggest_upgrade: true,
+            automatic_switching: false,
             minimum_confidence: 0.85,
             classifier: None,
             codex_simple_model: None,
@@ -104,7 +106,7 @@ pub(super) struct Profile {
 }
 
 impl Profile {
-    fn display(&self) -> String {
+    pub fn display(&self) -> String {
         format!("{} / {} effort", self.model.as_deref().unwrap_or("provider model"),
             self.effort.unwrap_or("provider"))
     }
@@ -196,12 +198,33 @@ pub(super) fn choose(
     if *current == next { return Ok(keep); }
     println!("Current    {}", current.display());
     hint.show(&next);
+    if advisor.automatic_switching {
+        println!("Automatic switching enabled. Applying suggestion.");
+        return Ok(Some(next));
+    }
     let response = input("Switch and send [s], send anyway [Enter], cancel [c] > ")?;
     Ok(match response.as_deref() {
         Some("s" | "S") => Some(next),
         Some("" | "y") => keep,
         _ => None,
     })
+}
+
+#[test]
+fn hurrdurr_auto_switch_is_opt_in_and_respects_disabled_advisor() {
+    let provider = Provider::Codex;
+    let initial = Profile::default();
+    let mut policy = Advisor::default();
+    assert!(!policy.automatic_switching);
+    policy.automatic_switching = true;
+    let choose_task = |s, p: &Advisor| choose(s, p, provider, &initial).unwrap().unwrap();
+    assert_eq!(choose_task("fix typo", &policy), initial);
+    policy.enabled = true;
+    assert_eq!(choose_task("fix typo", &policy).effort, Some("low"));
+    assert_eq!(choose_task("debug a deadlock", &policy).effort, Some("high"));
+    assert_eq!(choose_task("next", &policy), initial);
+    policy.suggest_downgrade = false;
+    assert_eq!(choose_task("fix typo", &policy), initial);
 }
 
 #[test]

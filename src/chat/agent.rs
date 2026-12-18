@@ -74,12 +74,14 @@ pub(super) fn turn(
     prompt: &str,
     ctx: &Context,
     profile: &super::advisor::Profile,
+    summarizing: bool,
 ) -> io::Result<Reply> {
     let mut cmd = Command::new(provider.name());
     cmd.env_remove("HURRDURR_HANDOFF").env_remove("HURRDURR_CHAT");
     match provider {
         Provider::Codex => {
             cmd.arg("exec");
+            if summarizing { cmd.args(["--sandbox", "read-only"]); }
             if let Some(id) = session {
                 cmd.args(["resume", id]);
             }
@@ -88,6 +90,7 @@ pub(super) fn turn(
         }
         Provider::Claude => {
             profile.apply(&mut cmd, provider);
+            if summarizing { cmd.args(["--tools", ""]); }
             cmd.args(["-p", "--verbose", "--output-format", "stream-json"]);
             if let Some(id) = session {
                 cmd.args(["--resume", id]);

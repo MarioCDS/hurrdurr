@@ -1037,6 +1037,23 @@ fn coalesced_release_notes_open_and_mouse_uses_current_geometry() {
 }
 
 #[test]
+fn hurrdurr_chat_settings_have_independent_click_targets() {
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    state.set_snapshot(Box::new(snapshot()));
+    state.set_pane_surface(surface());
+    state.open_settings_overlay();
+    state.select_settings_section(ClientSettingsSection::Chat, &mut ClientShellInput::default());
+    let frame = state.compose(106, 30).expect("chat settings");
+    let text = frame.cells.iter().map(|cell| cell.symbol.as_str()).collect::<String>();
+    assert!(text.contains("[ ] Context warnings"));
+    assert!(text.contains("[ ] Model and effort"));
+    assert_eq!(state.hits.settings_choices.len(), crate::chat::OPTIONS.len());
+    assert!(state.hits.settings_tabs.iter().any(|(rect, tab)| {
+        *tab == ClientSettingsSection::Chat && rect.width > 0
+    }));
+}
+
+#[test]
 fn outdated_integration_badges_launcher_settings_and_settings_tab() {
     let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
     let mut endpoint_snapshot = snapshot();

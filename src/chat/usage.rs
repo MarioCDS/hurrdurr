@@ -92,6 +92,10 @@ pub(super) struct Monitor {
 }
 
 impl Monitor {
+    pub fn remind(&mut self) {
+        self.level = self.level.min(1);
+    }
+
     pub fn status(&self, enabled: bool) {
         match (enabled, self.last) {
             (false, _) => println!("Context warnings off. Enable in Settings > chat."),
@@ -102,9 +106,9 @@ impl Monitor {
 
     pub fn observe(&mut self, usage: Option<Usage>, ctx: &Context) -> usize {
         self.last = usage;
-        self.status(ctx.enabled);
+        if usage.is_none() { self.status(ctx.enabled); }
         let Some(usage) = usage.filter(|_| ctx.enabled) else { return 0 };
-        let [a, b, c] = [ctx.warn_percent, ctx.handoff_percent, ctx.critical_percent];
+        let [a, b, c] = [ctx.warning_threshold, ctx.handoff_threshold, ctx.critical_threshold];
         if !(0 < a && a < b && b < c && c <= 100) {
             eprintln!("Check [context] thresholds. Expected 0 < warn < handoff < critical <= 100.");
             return 0;
@@ -115,6 +119,7 @@ impl Monitor {
         if !crossed {
             return 0;
         }
+        self.status(ctx.enabled);
         println!("{}", match level {
             1 => "Context is filling up. Consider wrapping up this task.",
             2 => "Consider continuing in a fresh chat with a summary.",
@@ -133,7 +138,7 @@ fn hurrdurr_context_edges_and_recovery() {
     for (pct, expected) in [(69,0), (70,1), (79,0), (85,2), (89,0), (100,3), (15,0), (95,3)] {
         assert_eq!(monitor.observe(Usage::new(Some(pct), Some(100)), &ctx), expected);
     }
-    ctx.warn_percent = 99;
+    ctx.warning_threshold = 99;
     assert_eq!(monitor.observe(None, &ctx), 0);
     assert_eq!(Usage::new(Some(30), Some(0)), None);
     assert!(codex(&serde_json::json!({"input_tokens": 1500}), Some(2000)).is_none());
