@@ -1,5 +1,8 @@
 use std::io;
 
+// The upstream version remains available for endpoint compatibility.
+const FORK_VERSION: &str = "0.1.0";
+
 pub(crate) const HERDR_ENV_VAR: &str = "HERDR_ENV";
 pub(crate) const HERDR_ENV_VALUE: &str = "1";
 const NESTED_HERDR_MESSAGES: [&str; 6] = [
@@ -578,6 +581,7 @@ fn main() -> io::Result<()> {
     }
 
     if args.get(1).map(|s| s.as_str()) == Some("update") {
+        eprintln!("Warning: this installs upstream Herdr over HurrDurr.");
         let options = match update::parse_self_update_args(&args[2..]) {
             Ok(options) => options,
             Err(err) if err.starts_with("usage:") => {
@@ -605,21 +609,21 @@ fn main() -> io::Result<()> {
 
     if args.iter().any(|a| a == "--help" || a == "-h") {
         platform::begin_cli_output();
-        println!("herdr — terminal workspace manager for AI coding agents");
+        println!("hurrdurr — terminal workspace manager for AI coding agents");
         println!();
-        println!("Usage: herdr [options]");
-        println!("       herdr --session <name> [options]");
-        println!("       herdr --machine <label-or-id> <command>");
-        println!("       herdr --remote <ssh-target> [--session <name>]");
-        println!("       herdr session attach <name>");
-        println!("       herdr completion zsh");
-        println!("       herdr update [--handoff]");
-        println!("       herdr channel set <stable|preview>");
-        println!("       herdr machine <subcommand> ...");
-        println!("       herdr server stop");
-        println!("       herdr server reload-config");
-        println!("       herdr api <subcommand> ...");
-        println!("       herdr completion <shell>");
+        println!("Usage: hurrdurr [options]");
+        println!("       hurrdurr --session <name> [options]");
+        println!("       hurrdurr --machine <label-or-id> <command>");
+        println!("       hurrdurr --remote <ssh-target> [--session <name>]");
+        println!("       hurrdurr session attach <name>");
+        println!("       hurrdurr completion zsh");
+        println!("       hurrdurr update [--handoff]");
+        println!("       hurrdurr channel set <stable|preview>");
+        println!("       hurrdurr machine <subcommand> ...");
+        println!("       hurrdurr server stop");
+        println!("       hurrdurr server reload-config");
+        println!("       hurrdurr api <subcommand> ...");
+        println!("       hurrdurr completion <shell>");
         println!("       herdr config <subcommand> ...");
         println!("       herdr channel <subcommand> ...");
         println!("       herdr workspace <subcommand> ...");
@@ -724,7 +728,7 @@ fn main() -> io::Result<()> {
 
     if args.iter().any(|a| a == "--version" || a == "-V") {
         platform::begin_cli_output();
-        println!("herdr {}", crate::build_info::version());
+        println!("hurrdurr {FORK_VERSION} (Herdr {})", crate::build_info::version());
         return Ok(());
     }
 
