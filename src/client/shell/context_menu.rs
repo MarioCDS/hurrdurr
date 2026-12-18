@@ -52,6 +52,8 @@ impl ClientContextMenuOverlay {
             ],
             ClientContextMenuTarget::Pane {
                 source_pane_id,
+                sync_active,
+                sync_member,
                 has_manual_label,
                 right_click_passthrough,
                 ..
@@ -77,6 +79,12 @@ impl ClientContextMenuOverlay {
                     ),
                     item("Close pane", Action::ClosePane),
                 ]);
+                if source_pane_id.is_some() && !*sync_member {
+                    items.push(item("Sync input with focused pane", Action::SyncInput));
+                }
+                if *sync_active {
+                    items.push(item("Stop synced input", Action::StopSync));
+                }
                 items
             }
         }
@@ -155,6 +163,8 @@ impl ClientShellState {
             .filter(|focused| focused != &pane_id);
         self.overlay = Some(ClientShellOverlay::ContextMenu(ClientContextMenuOverlay {
             target: ClientContextMenuTarget::Pane {
+                sync_active: !self.sync_panes.is_empty(),
+                sync_member: self.sync_panes.contains(&pane_id),
                 pane_id,
                 workspace_id: pane.workspace_id.clone(),
                 source_pane_id,
@@ -370,6 +380,16 @@ impl ClientShellState {
         };
 
         match action {
+            ClientContextMenuAction::StopSync => self.sync_panes.clear(),
+            ClientContextMenuAction::SyncInput => {
+                if let (Some(s), Some(source)) = (self.snapshot.as_deref(), source_pane_id) {
+                    if s.focused_pane_id.as_ref() != Some(&source) || source == pane_id { return; }
+                    let mut group = self.sync_panes.clone();
+                    if group.is_empty() { group.push(source); }
+                    if !group.contains(&pane_id) { group.push(pane_id); }
+                    if super::state::valid_sync_group(s, &group) { self.sync_panes = group; }
+                }
+            }
             ClientContextMenuAction::RenamePane => {
                 let label = self.snapshot.as_deref().and_then(|snapshot| {
                     snapshot

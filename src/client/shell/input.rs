@@ -512,7 +512,10 @@ impl ClientShellState {
     ) {
         match plan {
             crate::input::RepeatPlan::Forwarded(target) => {
-                let pane_blocked_by_popup = matches!(&target, ClientInputTarget::Pane(_))
+                if matches!(&target, ClientInputTarget::Group(ids) if ids != &self.sync_panes) {
+                    return;
+                }
+                let pane_blocked_by_popup = !matches!(&target, ClientInputTarget::Popup(_))
                     && (self.popup_pending || self.popup_terminal_id.is_some());
                 if !pane_blocked_by_popup {
                     self.push_pane_key(target, key, outcome);
@@ -681,7 +684,7 @@ impl ClientShellState {
                     outcome.repaint = true;
                     return None;
                 }
-                self.focused_pane_id().map(ClientInputTarget::Pane)
+                self.focused_pane_id().map(|id| self.typing_target(id))
             }
             ClientShellMode::Prefix => {
                 let return_mode = if self.copy_mode.as_ref().is_some_and(|copy_mode| {
@@ -694,7 +697,7 @@ impl ClientShellState {
                 if self.config.keybinds.matches_prefix(key) {
                     self.mode = return_mode;
                     outcome.repaint = true;
-                    return self.focused_pane_id().map(ClientInputTarget::Pane);
+                    return self.focused_pane_id().map(|id| self.typing_target(id));
                 }
                 if key.code == KeyCode::Esc {
                     self.mode = return_mode;
@@ -1075,7 +1078,7 @@ impl ClientShellState {
             overlay: self.overlay.as_ref().map(ClientShellOverlay::kind),
             popup_terminal_id: self.popup_input_target().and_then(|target| match target {
                 ClientInputTarget::Popup(terminal_id) => Some(terminal_id),
-                ClientInputTarget::Pane(_) => None,
+                ClientInputTarget::Pane(_) | ClientInputTarget::Group(_) => None,
             }),
             popup_pending: self.popup_pending,
             retained_selection: self
@@ -1110,7 +1113,7 @@ impl ClientShellState {
         }
         if let Some(terminal_id) = self.popup_input_target().and_then(|target| match target {
             ClientInputTarget::Popup(terminal_id) => Some(terminal_id),
-            ClientInputTarget::Pane(_) => None,
+            ClientInputTarget::Pane(_) | ClientInputTarget::Group(_) => None,
         }) {
             return Some(crate::protocol::ClientClipboardImageTarget::Popup(
                 terminal_id,
@@ -1165,6 +1168,14 @@ impl ClientShellState {
             .or_else(|| self.input_leases.remove_sole_text_press(LOCAL_INPUT_SOURCE))
     }
 
+    fn typing_target(&self, id: String) -> ClientInputTarget {
+        if self.sync_panes.contains(&id) {
+            ClientInputTarget::Group(self.sync_panes.clone())
+        } else {
+            ClientInputTarget::Pane(id)
+        }
+    }
+
     fn popup_input_target(&self) -> Option<ClientInputTarget> {
         self.popup_terminal_id
             .as_ref()
@@ -1184,7 +1195,7 @@ impl ClientShellState {
 
     fn push_focused_pane_event(&self, event: ClientPaneInputEvent, outcome: &mut ClientShellInput) {
         if let Some(pane_id) = self.focused_pane_id() {
-            super::push_target_event(ClientInputTarget::Pane(pane_id), event, outcome);
+            super::push_target_event(self.typing_target(pane_id), event, outcome);
         }
     }
 }

@@ -132,6 +132,7 @@ impl ClientShellState {
             None,
             self.endpoint_error.as_deref(),
             false,
+            0,
             &self.config.keybinds,
             &self.config.palette,
         );
@@ -307,7 +308,9 @@ impl ClientShellState {
         if !self.config.mouse_capture {
             self.hits.pane_splits.clear();
         }
-        let mode_bar_area = if layout.mobile_header.is_empty()
+        let mode_bar_area = if !self.sync_panes.is_empty() && !layout.tab_bar.is_empty() {
+            layout.tab_bar
+        } else if layout.mobile_header.is_empty()
             && self.config.tab_bar_position == TabBarPositionConfig::Bottom
             && !layout.tab_bar.is_empty()
         {
@@ -328,6 +331,7 @@ impl ClientShellState {
                 self.copy_mode.as_ref(),
                 self.endpoint_error.as_deref(),
                 snapshot.update_available.is_some(),
+                self.sync_panes.len(),
                 &self.config.keybinds,
                 &self.config.palette,
             )

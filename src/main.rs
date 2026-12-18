@@ -1,7 +1,7 @@
 use std::io;
 
 // The upstream version remains available for endpoint compatibility.
-const FORK_VERSION: &str = "0.3.0";
+const FORK_VERSION: &str = "0.4.0";
 
 pub(crate) const HERDR_ENV_VAR: &str = "HERDR_ENV";
 pub(crate) const HERDR_ENV_VALUE: &str = "1";

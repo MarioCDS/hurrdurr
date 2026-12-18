@@ -7,6 +7,26 @@ use crate::protocol::{
 use crossterm::event::MouseEvent;
 mod text_editing;
 
+#[test]
+fn hurrdurr_sync_fans_out_and_rejects_stale_targets() {
+    let mut snapshot = snapshot();
+    let mut second = snapshot.panes[0].clone();
+    second.pane_id = "second".into();
+    snapshot.panes.push(second);
+    let ids = vec!["pane_1".to_string(), "second".to_string()];
+    assert!(super::state::valid_sync_group(&snapshot, &ids));
+    let mut outcome = ClientShellInput::default();
+    push_target_event(ClientInputTarget::Group(ids.clone()),
+        ClientPaneInputEvent::Paste("abc".into()), &mut outcome);
+    assert_eq!(outcome.requests.len(), 2);
+    for (req, expected) in outcome.requests.iter().zip(&ids) {
+        assert!(matches!(req, ClientMessage::ClientShellPaneInput { pane_id, events }
+            if pane_id == expected && events == &[ClientPaneInputEvent::Paste("abc".into())]));
+    }
+    snapshot.focused_tab_id = None;
+    assert!(!super::state::valid_sync_group(&snapshot, &ids));
+}
+
 pub(super) fn snapshot() -> ClientShellSnapshot {
     ClientShellSnapshot {
         boot_id: "boot-1".into(),

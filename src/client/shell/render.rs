@@ -35,10 +35,11 @@ pub(super) fn render_mode_bar(
     copy_mode: Option<&ClientCopyModeState>,
     endpoint_error: Option<&str>,
     update_available: bool,
+    sync_count: usize,
     keybinds: &LiveKeybindConfig,
     palette: &Palette,
 ) -> Option<Rect> {
-    if (mode == ClientShellMode::Terminal && endpoint_error.is_none()) || pane_area.is_empty() {
+    if (mode == ClientShellMode::Terminal && endpoint_error.is_none() && sync_count == 0) || pane_area.is_empty() {
         return None;
     }
 
@@ -76,6 +77,9 @@ pub(super) fn render_mode_bar(
     };
 
     let mut segments = Vec::<(String, Style)>::new();
+    if sync_count > 0 {
+        segments.push((format!(" SYNC {sync_count} "), mode_style));
+    }
     if let Some(error) = endpoint_error {
         segments.extend([
             (" ERROR ".to_owned(), mode_style),
@@ -193,7 +197,9 @@ pub(super) fn render_mode_bar(
                     ]);
                 }
             }
-            ClientShellMode::Terminal => unreachable!(),
+            ClientShellMode::Terminal => {
+                segments.push((" Input shared. Right-click a pane to stop".to_owned(), base));
+            }
         }
     }
 

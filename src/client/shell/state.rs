@@ -527,6 +527,8 @@ pub(super) enum ClientContextMenuAction {
     Zoom,
     ToggleRightClickPassthrough,
     ClosePane,
+    SyncInput,
+    StopSync,
 }
 
 #[derive(Debug)]
@@ -547,6 +549,8 @@ pub(super) enum ClientContextMenuTarget {
         pane_id: String,
         workspace_id: String,
         source_pane_id: Option<String>,
+        sync_active: bool,
+        sync_member: bool,
         has_manual_label: bool,
         right_click_passthrough: bool,
     },
@@ -753,6 +757,7 @@ pub(super) struct ClientVisibleNotification {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum ClientInputTarget {
+    Group(Vec<String>),
     Pane(String),
     Popup(String),
 }
@@ -939,6 +944,7 @@ pub(crate) struct ClientShellState {
     pub(super) copy_feedback: Option<crate::app::state::CopyFeedback>,
     pub(super) copy_feedback_deadline: Option<std::time::Instant>,
     pub(super) host_mouse_pixels: Option<crate::input::mouse::HostPixels>,
+    pub(super) sync_panes: Vec<String>,
     pub(super) input_leases: ClientInputLeases,
     pub(super) popup_pending: bool,
     pub(super) popup_pending_deadline: Option<std::time::Instant>,
@@ -995,6 +1001,13 @@ pub(super) struct WorkspaceEntry {
     pub(super) index: usize,
     pub(super) indented: bool,
     pub(super) last_child: bool,
+}
+
+pub(super) fn valid_sync_group(snapshot: &ClientShellSnapshot, ids: &[String]) -> bool {
+    let Some(tab) = snapshot.focused_tab_id.as_deref() else { return false; };
+    ids.len() >= 2 && snapshot.focused_pane_id.as_ref().is_some_and(|id| ids.contains(id))
+        && snapshot.tabs.iter().any(|t| t.tab_id == tab && !t.zoomed)
+        && ids.iter().all(|id| snapshot.panes.iter().any(|p| &p.pane_id == id && p.tab_id == tab))
 }
 
 impl ClientShellState {
@@ -1110,6 +1123,7 @@ impl ClientShellState {
             copy_feedback: None,
             copy_feedback_deadline: None,
             host_mouse_pixels: None,
+            sync_panes: Vec::new(),
             input_leases: ClientInputLeases::default(),
             popup_pending: false,
             popup_pending_deadline: None,
@@ -1245,6 +1259,7 @@ impl ClientShellState {
         self.hits = ShellHitMap::default();
         self.pane_surface = None;
         self.pending_pane_surface = None;
+        self.sync_panes.clear();
         self.input_leases = ClientInputLeases::default();
         self.popup_terminal_id = None;
         self.chrome_drag = None;
@@ -1324,6 +1339,11 @@ impl ClientShellState {
             })
         {
             return;
+        }
+        if !self.sync_panes.is_empty() && (generation_changed || endpoint_boot_changed
+            || !valid_sync_group(&snapshot, &self.sync_panes))
+        {
+            self.sync_panes.clear();
         }
         // Screen revisions restart per connection. Keep the displayed surface for selection
         // content comparisons, but retire speculative frames from the old connection.

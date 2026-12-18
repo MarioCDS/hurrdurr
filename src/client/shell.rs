@@ -69,6 +69,7 @@ use crate::raw_input::RawInputEvent;
 
 fn target_event_message(target: ClientInputTarget, event: ClientPaneInputEvent) -> ClientMessage {
     match target {
+        ClientInputTarget::Group(_) => unreachable!("groups are expanded before encoding"),
         ClientInputTarget::Pane(pane_id) => ClientMessage::ClientShellPaneInput {
             pane_id,
             events: vec![event],
@@ -86,6 +87,13 @@ fn push_target_event(
     outcome: &mut ClientShellInput,
 ) {
     match target {
+        // Capture the recipient list in the press lease so releases reach
+        // the original panes even after sync is switched off.
+        ClientInputTarget::Group(ids) => {
+            for id in ids {
+                push_target_event(ClientInputTarget::Pane(id), event.clone(), outcome);
+            }
+        }
         ClientInputTarget::Pane(pane_id) => {
             if let Some(ClientMessage::ClientShellPaneInput {
                 pane_id: pending_pane,
