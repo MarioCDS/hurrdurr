@@ -1,9 +1,9 @@
 # Past sponsors
 
-herdr's sponsorship program is closed to new sponsors.
-This file permanently lists everyone who backed herdr.
+hurrdurr's sponsorship program is closed to new sponsors.
+This file permanently lists everyone who backed hurrdurr.
 
-→ Enterprise / partnership: hey@herdr.dev
+→ Enterprise / partnership: hey@github.com/MarioCDS/hurrdurr
 
 ## Gold
 
@@ -64,4 +64,4 @@ This file permanently lists everyone who backed herdr.
 
 ---
 
-Thank you to everyone who supported herdr. 🐑
+Thank you to everyone who supported hurrdurr. 🐑

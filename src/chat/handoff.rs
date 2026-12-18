@@ -97,7 +97,7 @@ fn start(
             _ => return Ok(None),
         }
     }
-    let workspace_id = std::env::var("HERDR_WORKSPACE_ID").ok().filter(|s| !s.is_empty());
+    let workspace_id = std::env::var("HURRDURR_WORKSPACE_ID").ok().filter(|s| !s.is_empty());
     if !same_pane && workspace_id.is_none() {
         return Err(io::Error::other("start inside HurrDurr for a new tab or use /compact"));
     }

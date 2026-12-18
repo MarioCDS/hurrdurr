@@ -48,14 +48,12 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $package = Join-Path $env:RUNNER_TEMP "Microsoft.Windows.Console.ConPTY.nupkg"
-          $stage = Join-Path $env:RUNNER_TEMP "herdr-windows-x86_64"
+          $stage = Join-Path $env:RUNNER_TEMP "hurrdurr-windows-x86_64"
           .\scripts\package_windows_conpty.ps1 `
-            -HerdrExe target\x86_64-pc-windows-msvc\release\herdr.exe `
+            -HurrDurrExe target\x86_64-pc-windows-msvc\release\hurrdurr.exe `
             -PackagePath $package `
             -StageDir $stage `
-            -OutputPath herdr-windows-x86_64.zip
-          Rename-Item "$stage/herdr.exe" "hurrdurr.exe"
-          Compress-Archive -Path "$stage/*" -DestinationPath herdr-windows-x86_64.zip -Force
+            -OutputPath hurrdurr-windows-x86_64.zip
           "commit=$env:GITHUB_SHA" | Out-File -Encoding utf8 BUILD_INFO.txt
           "profile=${{ matrix.profile }}" | Out-File -Encoding utf8 -Append BUILD_INFO.txt
           "rust_opt=$env:CARGO_PROFILE_RELEASE_OPT_LEVEL" | Out-File -Encoding utf8 -Append BUILD_INFO.txt
@@ -64,15 +62,15 @@ jobs:
           "target=x86_64-pc-windows-msvc" | Out-File -Encoding utf8 -Append BUILD_INFO.txt
           "libghostty_vt_optimize=$env:LIBGHOSTTY_VT_OPTIMIZE" | Out-File -Encoding utf8 -Append BUILD_INFO.txt
           "libghostty_vt_simd=$env:LIBGHOSTTY_VT_SIMD" | Out-File -Encoding utf8 -Append BUILD_INFO.txt
-          $hash = (Get-FileHash -Algorithm SHA256 herdr-windows-x86_64.zip).Hash.ToLowerInvariant()
-          "sha256=$hash  herdr-windows-x86_64.zip" | Out-File -Encoding utf8 -Append BUILD_INFO.txt
+          $hash = (Get-FileHash -Algorithm SHA256 hurrdurr-windows-x86_64.zip).Hash.ToLowerInvariant()
+          "sha256=$hash  hurrdurr-windows-x86_64.zip" | Out-File -Encoding utf8 -Append BUILD_INFO.txt
 
       - name: Upload artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: herdr-windows-x86_64-${{ matrix.profile }}
+          name: hurrdurr-windows-x86_64-${{ matrix.profile }}
           path: |
-            herdr-windows-x86_64.zip
+            hurrdurr-windows-x86_64.zip
             BUILD_INFO.txt
           retention-days: 7
 
@@ -101,7 +99,7 @@ jobs:
 
       - name: Check manifests and foreground observation
         run: >-
-          cargo test --locked --bin herdr --target x86_64-pc-windows-msvc -- --test-threads=1 detect::manifest::tests:: windows_foreground_observation windows_quiet_shell
+          cargo test --locked --bin hurrdurr --target x86_64-pc-windows-msvc -- --test-threads=1 detect::manifest::tests:: windows_foreground_observation windows_quiet_shell
           command_available_finds_windows_command_shims qodercli_availability integration_recommendations_mark_standalone
           pane_scrollback_controls recent_ansi_can_read_styled_scrollback resize_that_removes_scrollback
           windows_recent_fallback::tests:: windows_process_tree process_pty_bytes client::shell:: hurrdurr_
@@ -144,7 +142,7 @@ jobs:
           foreach ($dir in @("$env:RUNNER_TEMP/v050", $env:GITHUB_WORKSPACE)) {
             Push-Location $dir
             git rev-parse HEAD
-            cargo test --release --locked --bin herdr server::render_scale_benchmark::render_scale_profile -- --ignored --nocapture --test-threads=1
+            cargo test --release --locked --bins server::render_scale_benchmark::render_scale_profile -- --ignored --nocapture --test-threads=1
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             Pop-Location
           }

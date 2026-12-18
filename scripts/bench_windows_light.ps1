@@ -11,21 +11,21 @@ $ErrorActionPreference='Stop'
 $Exe=(Resolve-Path $Exe).Path
 $name='bench'+[guid]::NewGuid().ToString('N').Substring(0,10)
 $dir=(New-Item -ItemType Directory -Path "$pwd\$name").FullName
-$env:HERDR_CONFIG_PATH="$dir\config.toml"
-$env:HERDR_SOCKET_PATH="$dir\api.sock"
-$env:HERDR_CLIENT_SOCKET_PATH="$dir\client.sock"
+$env:HURRDURR_CONFIG_PATH="$dir\config.toml"
+$env:HURRDURR_SOCKET_PATH="$dir\api.sock"
+$env:HURRDURR_CLIENT_SOCKET_PATH="$dir\client.sock"
 $env:USERPROFILE=$env:HOME=$env:LOCALAPPDATA=$env:APPDATA=$dir
 $env:XDG_CONFIG_HOME=$env:XDG_STATE_HOME=$env:XDG_RUNTIME_DIR=$dir
-$env:HERDR_ENV=$null
+$env:HURRDURR_ENV=$null
 $env:TOKIO_WORKER_THREADS=$null
 if($Workers){$env:TOKIO_WORKER_THREADS="$Workers"}
-Set-Content $env:HERDR_CONFIG_PATH 'onboarding = false' -Encoding ascii
-function Invoke-BenchHerdr {
+Set-Content $env:HURRDURR_CONFIG_PATH 'onboarding = false' -Encoding ascii
+function Invoke-BenchHurrDurr {
     $result = & $Exe --session $name @args
-    if($LASTEXITCODE){throw "Herdr command failed: $args"}
+    if($LASTEXITCODE){throw "HurrDurr command failed: $args"}
     $result
 }
-function Measure-HerdrIdle($process,$before,$duration) {
+function Measure-HurrDurrIdle($process,$before,$duration) {
     $process.Refresh()
     if($process.HasExited){throw "process exited"}
     [ordered]@{
@@ -52,13 +52,13 @@ try {
     foreach($count in 1,8){
         $initial=($list | ConvertFrom-Json).result.workspaces.Count
         for($i=$initial;$i -lt $count;$i++){
-            Invoke-BenchHerdr workspace create --cwd $dir --no-focus | Out-Null
+            Invoke-BenchHurrDurr workspace create --cwd $dir --no-focus | Out-Null
         }
         if($Attach -and !$client){
             $client=Start-Process $Exe -ArgumentList "--session $name" -WorkingDirectory $dir -WindowStyle Hidden -PassThru
         }
         Start-Sleep -Seconds 4
-        $list=Invoke-BenchHerdr workspace list
+        $list=Invoke-BenchHurrDurr workspace list
         $spaces=($list | ConvertFrom-Json).result.workspaces
         if($spaces.Count -ne $count -or ($spaces | Where-Object pane_count -ne 1)){throw "unexpected layout"}
         $server.Refresh()
@@ -71,12 +71,12 @@ try {
             workers=$Workers
             workspaces=$count
             readyMs=$ready
-            server=Measure-HerdrIdle $server $before $duration
+            server=Measure-HurrDurrIdle $server $before $duration
         }
-        if($client){$stats.client=Measure-HerdrIdle $client $clientBefore $duration}
+        if($client){$stats.client=Measure-HurrDurrIdle $client $clientBefore $duration}
         $times=1..15 | ForEach-Object {
             $clock.Restart()
-            Invoke-BenchHerdr workspace list | Out-Null
+            Invoke-BenchHurrDurr workspace list | Out-Null
             $clock.Elapsed.TotalMilliseconds
         }
         $stats.medianMs=[math]::Round(($times|Sort-Object)[7],2)
@@ -85,19 +85,19 @@ try {
     if($Load){
         # A file keeps the completion marker out of the typed command.
         $ids=foreach($space in $spaces){
-            (Invoke-BenchHerdr pane list --workspace $space.workspace_id | ConvertFrom-Json).result.panes[0].pane_id
+            (Invoke-BenchHurrDurr pane list --workspace $space.workspace_id | ConvertFrom-Json).result.panes[0].pane_id
         }
         if(($ids | Sort-Object -Unique).Count -ne 8){throw "Missing test pane"}
         $lines=1..5000 | ForEach-Object {"Line $_  " + ('abcdefghij'*6)}
-        $lines + "herdr-load-complete-$name" | Set-Content "$dir\load.txt" -Encoding ascii
+        $lines + "hurrdurr-load-complete-$name" | Set-Content "$dir\load.txt" -Encoding ascii
         $server.Refresh()
         $cpuStart=$server.TotalProcessorTime.TotalMilliseconds
         $clock.Restart()
         foreach($id in $ids){
-            Invoke-BenchHerdr pane run $id 'cmd.exe /d /c type load.txt' | Out-Null
+            Invoke-BenchHurrDurr pane run $id 'cmd.exe /d /c type load.txt' | Out-Null
         }
         foreach($id in $ids){
-            Invoke-BenchHerdr pane wait-output $id --match "herdr-load-complete-$name" --source recent --timeout 20000 | Out-Null
+            Invoke-BenchHurrDurr pane wait-output $id --match "hurrdurr-load-complete-$name" --source recent --timeout 20000 | Out-Null
         }
         $server.Refresh()
         [ordered]@{
@@ -106,30 +106,30 @@ try {
             afterLoadPrivateMiB=[math]::Round($server.PrivateMemorySize64/1MB,2)
         } | ConvertTo-Json -Compress
     }
-    $pane=((Invoke-BenchHerdr pane list | ConvertFrom-Json).result.panes | Select-Object -First 1).pane_id
+    $pane=((Invoke-BenchHurrDurr pane list | ConvertFrom-Json).result.panes | Select-Object -First 1).pane_id
     if(!$pane){throw "No pane"}
-    Invoke-BenchHerdr pane split $pane --direction right --focus | Out-Null
-    Invoke-BenchHerdr pane run $pane 'echo herdr-smoke-123' | Out-Null
-    Invoke-BenchHerdr pane wait-output $pane --match herdr-smoke-123 --timeout 8000 | Out-Null
+    Invoke-BenchHurrDurr pane split $pane --direction right --focus | Out-Null
+    Invoke-BenchHurrDurr pane run $pane 'echo hurrdurr-smoke-123' | Out-Null
+    Invoke-BenchHurrDurr pane wait-output $pane --match hurrdurr-smoke-123 --timeout 8000 | Out-Null
     Write-Output 'Split and echo smoke check passed'
     if($Verify){
         if(!$client){throw "Use -Attach with -Verify"}
-        Invoke-BenchHerdr tab create --workspace w1 --label check --cwd $dir | Out-Null
-        $layout=(Invoke-BenchHerdr workspace list | ConvertFrom-Json).result.workspaces
+        Invoke-BenchHurrDurr tab create --workspace w1 --label check --cwd $dir | Out-Null
+        $layout=(Invoke-BenchHurrDurr workspace list | ConvertFrom-Json).result.workspaces
         if(($layout | Measure-Object pane_count -Sum).Sum -ne 10){throw 'expected ten panes'}
         if(($layout | Measure-Object tab_count -Sum).Sum -ne 9){throw 'expected nine tabs'}
         # Simulate closing the terminal without sending a server shutdown.
         $client.Kill()
         if(!$client.WaitForExit(5000)){throw "Client did not exit"}
         Set-Content "$dir\probe.txt" "detached-$name" -Encoding ascii
-        Invoke-BenchHerdr pane run $pane 'cmd.exe /d /c type probe.txt' | Out-Null
-        Invoke-BenchHerdr pane wait-output $pane --match "detached-$name" --source recent --timeout 8000 | Out-Null
+        Invoke-BenchHurrDurr pane run $pane 'cmd.exe /d /c type probe.txt' | Out-Null
+        Invoke-BenchHurrDurr pane wait-output $pane --match "detached-$name" --source recent --timeout 8000 | Out-Null
         $client=Start-Process $Exe -ArgumentList "--session $name" -WorkingDirectory $dir -WindowStyle Hidden -PassThru
         Start-Sleep -Seconds 2
         if($client.HasExited){throw "Reattach failed"}
-        $again=(Invoke-BenchHerdr workspace list | ConvertFrom-Json).result.workspaces
+        $again=(Invoke-BenchHurrDurr workspace list | ConvertFrom-Json).result.workspaces
         if(Compare-Object $layout $again -Property workspace_id,pane_count,tab_count){throw "Layout changed"}
-        Invoke-BenchHerdr agent list | Out-Null
+        Invoke-BenchHurrDurr agent list | Out-Null
         Write-Output 'Tab, detached output, reattach and layout checks passed'
     }
 } finally {

@@ -1,12 +1,12 @@
-# herdr
+# hurrdurr
 
 
 <p align="center">
-  <img src="assets/logo.png" alt="herdr" width="100" />
+  <img src="assets/logo.png" alt="hurrdurr" width="100" />
 </p>
 
 <p align="center">
-  <a href="https://herdr.dev">herdr.dev</a> · <a href="#安装">安装</a> · <a href="https://herdr.dev/zh-cn/docs/quick-start/">快速开始</a> · <a href="https://herdr.dev/zh-cn/docs/">文档</a></p>
+  <a href="https://github.com/MarioCDS/hurrdurr">github.com/MarioCDS/hurrdurr</a> · <a href="#安装">安装</a> · <a href="https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/quick-start.mdx">快速开始</a> · <a href="https://github.com/MarioCDS/hurrdurr/blob/windows-light/HURRDURR.md">文档</a></p>
 
 <p align="center">
   <a href="README.md">English</a> · 简体中文
@@ -14,11 +14,11 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-666666?labelColor=333333" alt="Apache 2.0 license" /></a>
-  <a href="https://github.com/herdrdev/herdr/releases"><img src="https://img.shields.io/github/downloads/herdrdev/herdr/total?labelColor=333333&color=666666" alt="total GitHub release downloads" /></a>
-  <a href="https://github.com/herdrdev/herdr/stargazers"><img src="https://img.shields.io/github/stars/herdrdev/herdr?labelColor=333333&color=666666&logo=github" alt="GitHub stars" /></a>
-  <a href="https://github.com/herdrdev/herdr/releases/latest"><img src="https://img.shields.io/github/v/release/herdrdev/herdr?label=release&labelColor=333333&color=666666" alt="latest stable release" /></a>
-  <a href="https://formulae.brew.sh/formula/herdr"><img src="https://img.shields.io/homebrew/v/herdr?label=homebrew&labelColor=333333&color=666666" alt="Homebrew version" /></a>
-  <a href="https://x.com/herdrdev"><img src="https://img.shields.io/badge/follow-%40herdrdev-000000?logo=x&logoColor=white" alt="follow @herdrdev on X" /></a>
+  <a href="https://github.com/MarioCDS/hurrdurr/releases"><img src="https://img.shields.io/github/downloads/MarioCDS/hurrdurr/total?labelColor=333333&color=666666" alt="total GitHub release downloads" /></a>
+  <a href="https://github.com/MarioCDS/hurrdurr/stargazers"><img src="https://img.shields.io/github/stars/MarioCDS/hurrdurr?labelColor=333333&color=666666&logo=github" alt="GitHub stars" /></a>
+  <a href="https://github.com/MarioCDS/hurrdurr/releases/latest"><img src="https://img.shields.io/github/v/release/MarioCDS/hurrdurr?label=release&labelColor=333333&color=666666" alt="latest stable release" /></a>
+  <a href="https://formulae.brew.sh/formula/hurrdurr"><img src="https://img.shields.io/homebrew/v/hurrdurr?label=homebrew&labelColor=333333&color=666666" alt="Homebrew version" /></a>
+  <a href="https://x.com/MarioCDS"><img src="https://img.shields.io/badge/follow-%40MarioCDS-000000?logo=x&logoColor=white" alt="follow @MarioCDS on X" /></a>
 </p>
 
 ---
@@ -28,11 +28,11 @@ https://github.com/user-attachments/assets/043ec09f-4bdd-41d5-aee0-8fda6b83e267
 **智能体复用器，住在你的终端里。**
 
 - **每个智能体一目了然**——`blocked`、`working`、`done`。真实的终端视图，而不是包装过的转述。
-- **分离后工作继续运行**——关闭客户端或 SSH 断线后，后台服务器仍会保持终端运行。服务器或机器重启后，Herdr 会恢复已保存的布局，并可恢复受支持的智能体会话；原有进程不会保留。[会话状态 →](https://herdr.dev/zh-cn/docs/session-state/)
-- **多台机器，一个窗口**——将本地工作和已保存的 SSH 机器放在一起，使用汇总的智能体列表，各连接独立重连。[远程机器 →](https://herdr.dev/zh-cn/docs/connecting-machines/)
-- **智能体也能使用 herdr**——纯 socket api：智能体可以创建窗格、读取输出、互相等待。[智能体技能 →](https://herdr.dev/zh-cn/docs/agent-skill/) 在开发智能体？[为你的智能体添加 herdr 支持 →](https://herdr.dev/zh-cn/docs/add-herdr-support/)
+- **分离后工作继续运行**——关闭客户端或 SSH 断线后，后台服务器仍会保持终端运行。服务器或机器重启后，HurrDurr 会恢复已保存的布局，并可恢复受支持的智能体会话；原有进程不会保留。[会话状态 →](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/session-state.mdx)
+- **多台机器，一个窗口**——将本地工作和已保存的 SSH 机器放在一起，使用汇总的智能体列表，各连接独立重连。[远程机器 →](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/connecting-machines.mdx)
+- **智能体也能使用 hurrdurr**——纯 socket api：智能体可以创建窗格、读取输出、互相等待。[智能体技能 →](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/agent-skill.mdx) 在开发智能体？[为你的智能体添加 hurrdurr 支持 →](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/add-hurrdurr-support.mdx)
 - **键盘和鼠标都是一等公民**——tmux 风格的前缀键，*以及*点击、拖动、分割。按当下的场景选择，而不是被工具锁死。
-- **插件**——扩展窗格和工作流。[浏览插件市场 →](https://herdr.dev/plugins/)
+- **插件**——扩展窗格和工作流。[浏览插件市场 →](https://github.com/MarioCDS/hurrdurr/plugins/)
 - **单个 rust 二进制，没有 electron**——运行在你已经在用的任何终端里。
 
 ---
@@ -40,22 +40,22 @@ https://github.com/user-attachments/assets/043ec09f-4bdd-41d5-aee0-8fda6b83e267
 ## 安装
 
 ```bash
-curl -fsSL https://herdr.dev/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/MarioCDS/hurrdurr/windows-light/distribution/install.sh | sh
 ```
 
-或者 `brew install herdr` · `mise use -g herdr` · Windows：`powershell -ExecutionPolicy Bypass -c "irm https://herdr.dev/install.ps1 | iex"` · [受端点保护的 Windows](https://herdr.dev/zh-cn/docs/windows-beta/) · [二进制文件](https://github.com/herdrdev/herdr/releases)
+或者 `brew install hurrdurr` · `mise use -g hurrdurr` · Windows：`powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/MarioCDS/hurrdurr/windows-light/distribution/install.ps1 | iex"` · [受端点保护的 Windows](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/windows-beta.mdx) · [二进制文件](https://github.com/MarioCDS/hurrdurr/releases)
 
 然后在工作所在的目录启动它：
 
 ```bash
-herdr
+hurrdurr
 ```
 
-运行你的智能体、分割窗格，然后安心离开。`ctrl+b q` 分离，`herdr` 重新连接。[快速开始 →](https://herdr.dev/zh-cn/docs/quick-start/)
+运行你的智能体、分割窗格，然后安心离开。`ctrl+b q` 分离，`hurrdurr` 重新连接。[快速开始 →](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/quick-start.mdx)
 
 ## 文档
 
-所有文档都在 [herdr.dev/docs](https://herdr.dev/zh-cn/docs/)：[快速开始](https://herdr.dev/zh-cn/docs/quick-start/) · [核心概念](https://herdr.dev/zh-cn/docs/concepts/) · [受支持的智能体](https://herdr.dev/zh-cn/docs/agents/) · [键盘](https://herdr.dev/zh-cn/docs/keyboard/) · [配置](https://herdr.dev/zh-cn/docs/configuration/) · [会话状态](https://herdr.dev/zh-cn/docs/session-state/) · [连接机器](https://herdr.dev/zh-cn/docs/connecting-machines/) · [远程访问](https://herdr.dev/zh-cn/docs/persistence-remote/) · [集成](https://herdr.dev/zh-cn/docs/integrations/) · [为智能体添加 herdr 支持](https://herdr.dev/zh-cn/docs/add-herdr-support/) · [插件](https://herdr.dev/zh-cn/docs/plugins/) · [socket api](https://herdr.dev/zh-cn/docs/socket-api/)
+所有文档都在 [github.com/MarioCDS/hurrdurr/docs](https://github.com/MarioCDS/hurrdurr/blob/windows-light/HURRDURR.md)：[快速开始](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/quick-start.mdx) · [核心概念](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/concepts.mdx) · [受支持的智能体](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/agents.mdx) · [键盘](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/keyboard.mdx) · [配置](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/configuration.mdx) · [会话状态](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/session-state.mdx) · [连接机器](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/connecting-machines.mdx) · [远程访问](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/persistence-remote.mdx) · [集成](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/integrations.mdx) · [为智能体添加 hurrdurr 支持](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/add-hurrdurr-support.mdx) · [插件](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/plugins.mdx) · [socket api](https://github.com/MarioCDS/hurrdurr/blob/windows-light/docs/next/website/src/content/docs/zh-cn/socket-api.mdx)
 
 ## 致谢
 
@@ -63,7 +63,7 @@ herdr
 
 [Terminal Trove](https://terminaltrove.com/) 以及 [SPONSORS.md](./SPONSORS.md) 中列出的每一位支持者——谢谢 🐑
 
-企业/合作：hey@herdr.dev
+企业/合作：hey@github.com/MarioCDS/hurrdurr
 
 ## 智能体须知
 
@@ -72,8 +72,8 @@ herdr
 ## 开发
 
 ```bash
-git clone https://github.com/herdrdev/herdr
-cd herdr
+git clone https://github.com/MarioCDS/hurrdurr
+cd hurrdurr
 cargo build --release
 
 just test        # 单元测试
@@ -82,4 +82,4 @@ just check       # 格式检查、测试和维护性检查
 
 ## 许可证
 
-herdr 基于 [Apache License 2.0](LICENSE) 许可证发布。
+hurrdurr 基于 [Apache License 2.0](LICENSE) 许可证发布。
