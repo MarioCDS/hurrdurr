@@ -108,3 +108,43 @@ jobs:
 
       - name: Verify native scrollback growth, compression and resizing
         run: cargo test --locked -p ghostty-vt --lib --target x86_64-pc-windows-msvc -- --test-threads=1 scrollback raw_resize_preserves_content grapheme wide_chars
+
+  scale-windows:
+    if: contains(github.event.head_commit.message, '[scale]')
+    runs-on: windows-2022
+    env:
+      RUST_TOOLCHAIN_VERSION: "1.96.1"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      LIBGHOSTTY_VT_OPTIMIZE: ReleaseFast
+      LIBGHOSTTY_VT_SIMD: "true"
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # v1
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN_VERSION }}
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install Zig
+        uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
+        with:
+          version: 0.16.0
+
+      - name: Compare release rendering on the same runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git worktree add --detach "$env:RUNNER_TEMP/r5" 67819825727bebf707dd5f8bbd047a40af332934
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:CARGO_TARGET_DIR = "$env:RUNNER_TEMP/scale-target"
+          foreach ($dir in @("$env:RUNNER_TEMP/r5", $env:GITHUB_WORKSPACE)) {
+            Push-Location $dir
+            git rev-parse HEAD
+            cargo test --release --locked --bin herdr server::render_scale_benchmark::render_scale_profile -- --ignored --nocapture --test-threads=1
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Pop-Location
+          }

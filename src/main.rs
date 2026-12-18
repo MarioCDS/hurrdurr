@@ -626,78 +626,79 @@ fn main() -> io::Result<()> {
         println!("       hurrdurr server reload-config");
         println!("       hurrdurr api <subcommand> ...");
         println!("       hurrdurr completion <shell>");
-        println!("       herdr config <subcommand> ...");
-        println!("       herdr channel <subcommand> ...");
-        println!("       herdr workspace <subcommand> ...");
-        println!("       herdr worktree <subcommand> ...");
-        println!("       herdr tab <subcommand> ...");
-        println!("       herdr notification <subcommand> ...");
-        println!("       herdr agent <subcommand> ...");
-        println!("       herdr pane <subcommand> ...");
-        println!("       herdr session <subcommand> ...");
-        println!("       herdr integration <subcommand> ...");
+        println!("       hurrdurr config <subcommand> ...");
+        println!("       hurrdurr channel <subcommand> ...");
+        println!("       hurrdurr workspace <subcommand> ...");
+        println!("       hurrdurr worktree <subcommand> ...");
+        println!("       hurrdurr jj list | add NAME DIRECTORY | open NAME | forget NAME");
+        println!("       hurrdurr tab <subcommand> ...");
+        println!("       hurrdurr notification <subcommand> ...");
+        println!("       hurrdurr agent <subcommand> ...");
+        println!("       hurrdurr pane <subcommand> ...");
+        println!("       hurrdurr session <subcommand> ...");
+        println!("       hurrdurr integration <subcommand> ...");
         println!();
         println!("Common commands:");
         for (command, description) in [
-            ("herdr", "Launch or attach to the persistent session"),
+            ("hurrdurr", "Launch or attach to the persistent session"),
             (
-                "herdr status [server|client]",
+                "hurrdurr status [server|client]",
                 "Show local client and running server status",
             ),
-            ("herdr update", "Download and install the latest version"),
-            ("herdr completion zsh", "Generate shell completions for zsh"),
+            ("hurrdurr update", "Download and install the latest version"),
+            ("hurrdurr completion zsh", "Generate shell completions for zsh"),
             (
-                "herdr server stop",
+                "hurrdurr server stop",
                 "Stop the running server via the API socket",
             ),
             (
-                "herdr channel set <stable|preview>",
+                "hurrdurr channel set <stable|preview>",
                 "Choose the stable or preview update channel",
             ),
             (
-                "herdr server reload-config",
+                "hurrdurr server reload-config",
                 "Reload config.toml in the running server",
             ),
             (
-                "herdr config reset-keys",
+                "hurrdurr config reset-keys",
                 "Back up config.toml and remove custom keybindings",
             ),
             (
-                "herdr channel <subcommand>",
+                "hurrdurr channel <subcommand>",
                 "Manage the stable or preview update channel",
             ),
-            ("herdr machine <subcommand>", "Manage saved SSH machines"),
+            ("hurrdurr machine <subcommand>", "Manage saved SSH machines"),
             (
-                "herdr api <subcommand>",
+                "hurrdurr api <subcommand>",
                 "Inspect socket API metadata and live runtime state",
             ),
             (
-                "herdr workspace <subcommand>",
+                "hurrdurr workspace <subcommand>",
                 "Workspace helpers over the socket API",
             ),
             (
-                "herdr worktree <subcommand>",
+                "hurrdurr worktree <subcommand>",
                 "Git worktree helpers over the socket API",
             ),
-            ("herdr tab <subcommand>", "Tab helpers over the socket API"),
+            ("hurrdurr tab <subcommand>", "Tab helpers over the socket API"),
             (
-                "herdr notification <subcommand>",
+                "hurrdurr notification <subcommand>",
                 "Notification helpers over the socket API",
             ),
             (
-                "herdr agent <subcommand>",
+                "hurrdurr agent <subcommand>",
                 "Agent/terminal helpers over the socket API",
             ),
             (
-                "herdr pane <subcommand>",
+                "hurrdurr pane <subcommand>",
                 "Pane control helpers over the socket API",
             ),
             (
-                "herdr session <subcommand>",
+                "hurrdurr session <subcommand>",
                 "Manage named persistent sessions",
             ),
             (
-                "herdr integration <subcommand>",
+                "hurrdurr integration <subcommand>",
                 "Manage built-in agent integrations",
             ),
         ] {
@@ -705,7 +706,7 @@ fn main() -> io::Result<()> {
         }
         println!();
         println!("Advanced commands:");
-        println!("  {:<32} Run as headless server", "herdr server");
+        println!("  {:<32} Run as headless server", "hurrdurr server");
         println!();
         println!("Options:");
         println!("  --session <name>    Use or create a named persistent session");
@@ -722,7 +723,7 @@ fn main() -> io::Result<()> {
         println!("Config: {}", config::config_path().display());
         println!("Logs:   {}", logging::help_log_paths_summary());
         println!("Env:    HERDR_CONFIG_PATH overrides config file path");
-        println!("Home:   https://herdr.dev");
+        println!("Home:   https://github.com/MarioCDS/hurrdurr");
         println!();
         println!("{}", cli::AGENT_HELP_FOOTER);
         return Ok(());

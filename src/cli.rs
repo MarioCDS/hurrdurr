@@ -26,6 +26,7 @@ mod agent;
 mod api;
 mod completion;
 mod integration;
+mod jj;
 mod machine;
 mod notification;
 mod pane;
@@ -103,6 +104,9 @@ pub fn maybe_run(args: &[String]) -> std::io::Result<CommandOutcome> {
         return Ok(CommandOutcome::NotCli);
     };
 
+    if command == "jj" {
+        return jj::run(&args[2..]).map(CommandOutcome::Handled);
+    }
     if spec::print_requested_help(args)? {
         return Ok(CommandOutcome::Handled(0));
     }

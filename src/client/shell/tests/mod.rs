@@ -8,6 +8,82 @@ use crossterm::event::MouseEvent;
 mod text_editing;
 
 #[test]
+fn hurrdurr_right_click_toggles_agent_on_active_endpoint() {
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    let mut s = snapshot();
+    s.agents.push(ClientShellAgent {
+        pane_id: "pane_1".into(), workspace_id: "ws_1".into(), tab_id: "tab_1".into(),
+        name: Some("review".into()), display_agent: None, agent: Some("pi".into()),
+        title: None, terminal_title: None, terminal_title_stripped: None,
+        agent_status: AgentStatus::Idle, state_change_seq: 10,
+        state_labels: vec![], tokens: vec![], focused: true,
+    });
+    state.set_snapshot(Box::new(s));
+    state.set_pane_surface(surface());
+    for expected in [AgentStatus::Done, AgentStatus::Idle] {
+        state.compose(120, 40).unwrap();
+        let rect = state.hits.agents[0].0;
+        state.handle_raw_events(vec![RawInputEvent::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Right),
+            column: rect.x + 1, row: rect.y, modifiers: KeyModifiers::empty(),
+        })]);
+        assert_eq!(state.snapshot.as_ref().unwrap().agents[0].agent_status, expected);
+    }
+}
+
+#[test]
+fn hurrdurr_right_sidebar_nested_click_and_tab_label() {
+    let mut config = Config::default();
+    config.ui.sidebar_right = true;
+    config.ui.show_tab_numbers = true;
+    config.ui.hide_tab_bar_when_single_tab = false;
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
+    let mut s = snapshot();
+    s.workspaces[0].custom_label = true;
+    s.workspaces[0].label = "@/Work/Client/API".into();
+    s.tabs[0].custom_label = true;
+    s.tabs[0].label = "Build".into();
+    state.set_snapshot(Box::new(s));
+    state.set_pane_surface(surface());
+    let frame = state.compose(120, 40).unwrap();
+    assert!(frame_rows(&frame).join(" ").contains("1: Build"));
+    assert_eq!(state.hits.folders.len(), 2);
+    let rect = state.hits.folders[0].0;
+    assert!(rect.x > 60);
+    state.handle_raw_events(vec![RawInputEvent::Mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: rect.x + 1, row: rect.y, modifiers: KeyModifiers::empty(),
+    })]);
+    state.compose(120, 40).unwrap();
+    assert_eq!(state.hits.folders.len(), 1);
+    assert!(state.hits.workspaces.is_empty());
+}
+
+#[test]
+fn hurrdurr_sync_menu_routes_text_and_zoom_disarms_it() {
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    let mut s = snapshot();
+    let mut other = s.panes[0].clone();
+    other.pane_id = "pane_2".into();
+    other.focused = false;
+    s.panes.push(other);
+    state.set_snapshot(Box::new(s.clone()));
+    state.set_pane_surface(surface());
+    state.open_pane_context_menu("pane_2".into(), 5, 5);
+    let Some(ClientShellOverlay::ContextMenu(menu)) = &state.overlay else { panic!("menu missing") };
+    let index = menu.items().iter().position(|i| i.action == ClientContextMenuAction::SyncInput).unwrap();
+    state.activate_context_menu_item(index, &mut ClientShellInput::default());
+    let frame = state.compose(120, 40).unwrap();
+    assert!(frame_rows(&frame).join(" ").contains("SYNC 2"));
+    let sent = state.handle_raw_events(vec![RawInputEvent::Paste("abc".into())]);
+    assert_eq!(sent.requests.iter().filter(|r| matches!(r, ClientMessage::ClientShellPaneInput { .. })).count(), 2);
+    s.revision += 1;
+    s.tabs[0].zoomed = true;
+    state.set_snapshot(Box::new(s));
+    assert!(state.sync_panes.is_empty());
+}
+
+#[test]
 fn hurrdurr_sync_fans_out_and_rejects_stale_targets() {
     let mut snapshot = snapshot();
     let mut second = snapshot.panes[0].clone();
