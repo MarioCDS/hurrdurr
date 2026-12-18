@@ -319,6 +319,7 @@ pub struct Config {
     pub update: UpdateConfig,
     pub keys: KeysConfig,
     pub context: crate::chat::Context,
+    pub model_advisor: crate::chat::Advisor,
     pub ui: UiConfig,
     pub worktrees: WorktreesConfig,
     pub advanced: AdvancedConfig,
