@@ -2,7 +2,7 @@ name: Windows light
 on:
   push:
     branches: [windows-light]
-    paths: ['src/**', 'Cargo.*', '.github/workflows/windows-light.yml']
+    paths: ['src/**', 'vendor/libghostty-vt/**', 'crates/ghostty-vt/**', 'Cargo.*', '.github/workflows/windows-light.yml']
 permissions:
   contents: read
 jobs:
@@ -88,3 +88,7 @@ jobs:
         run: >-
           cargo test --locked --bin herdr --target x86_64-pc-windows-msvc -- --test-threads=1 detect::manifest::tests:: windows_foreground_observation windows_quiet_shell
           command_available_finds_windows_command_shims qodercli_availability integration_recommendations_mark_standalone
+          pane_scrollback_controls recent_ansi_can_read_styled_scrollback resize_that_removes_scrollback
+
+      - name: Verify native scrollback growth, compression and resizing
+        run: cargo test --locked -p ghostty-vt --lib --target x86_64-pc-windows-msvc -- --test-threads=1 scrollback raw_resize_preserves_content

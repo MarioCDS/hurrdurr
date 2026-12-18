@@ -122,7 +122,9 @@ pub struct RuleEvidence {
 
 #[derive(Debug, Clone)]
 struct LoadedManifest {
-    manifest: AgentManifest,
+    // Readers share the parsed gate tree as well as the compiled matchers.
+    // Reload replaces the cache entry without invalidating in-flight readers.
+    manifest: Arc<AgentManifest>,
     // Keep Regex search caches warm across manifest loads and pane polling.
     compiled_rules: Arc<[CompiledRule]>,
     source: ManifestSource,
@@ -436,7 +438,7 @@ fn evaluate_loaded_manifest(
     loaded: LoadedManifest,
     include_update_status: bool,
 ) -> DetectionExplain {
-    let mut matched: Option<(&ManifestRule, String)> = None;
+    let mut matched: Option<&ManifestRule> = None;
     let mut evaluated_rules = Vec::new();
 
     for (rule, compiled_rule) in loaded
@@ -447,29 +449,33 @@ fn evaluate_loaded_manifest(
     {
         let region_text = region(input, &rule.region);
         let matched_rule = compiled_rule_matches(compiled_rule, region_text);
-        evaluated_rules.push(EvaluatedRule {
-            id: rule.id.clone(),
-            priority: rule.priority,
-            region: rule.region.clone(),
-            evidence: rule_evidence(rule, region_text),
-            state: rule
-                .state
-                .map(AgentState::from)
-                .unwrap_or(AgentState::Unknown),
-            matched: matched_rule,
-        });
+        // Only explain_with_input consumes diagnostic evidence. The regular
+        // pane poll discards it immediately when converting to AgentDetection.
+        if include_update_status {
+            evaluated_rules.push(EvaluatedRule {
+                id: rule.id.clone(),
+                priority: rule.priority,
+                region: rule.region.clone(),
+                evidence: rule_evidence(rule, region_text),
+                state: rule
+                    .state
+                    .map(AgentState::from)
+                    .unwrap_or(AgentState::Unknown),
+                matched: matched_rule,
+            });
+        }
 
         if !matched_rule {
             continue;
         }
 
         match matched {
-            Some((previous, _)) if previous.priority >= rule.priority => {}
-            _ => matched = Some((rule, rule.region.clone())),
+            Some(previous) if previous.priority >= rule.priority => {}
+            _ => matched = Some(rule),
         }
     }
 
-    let Some((rule, region_name)) = matched else {
+    let Some(rule) = matched else {
         return fallback_explain(
             Some(agent),
             Some((loaded, evaluated_rules)),
@@ -496,7 +502,7 @@ fn evaluate_loaded_manifest(
         matched_rule: Some(MatchedRule {
             id: rule.id.clone(),
             priority: rule.priority,
-            region: region_name,
+            region: rule.region.clone(),
             state,
         }),
         screen_detection_skipped: false,
@@ -699,7 +705,7 @@ fn loaded_manifest(
         None => compile_manifest(&manifest)?.into(),
     };
     Ok(LoadedManifest {
-        manifest,
+        manifest: Arc::new(manifest),
         compiled_rules,
         source,
         warning,

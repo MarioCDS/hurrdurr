@@ -228,3 +228,20 @@ just test-one kitty_file_image_survives
 (cd vendor/libghostty-vt && zig build test-lib-vt -Dtest-filter='experimental PNG')
 just check
 ```
+
+## 0008 allocate Windows terminal pages on demand
+
+The active patch is `vendor/patches/libghostty-vt/0008-windows-demand-pages.patch`.
+It changes `vendor/libghostty-vt/src/terminal/PageList.zig` on vendored base
+`44f2a44df7e8c4a0c6df3f7d872ef3d7ead88e51`. It is local to this fork. No
+Herdr issue, upstream discussion or pull request was opened.
+
+A new Windows pane committed four 392 KiB blocks even when its viewport
+needed one. Preheat one page and let the existing pool grow and reuse
+additional pages. Keep the existing size and scrollback limits.
+
+Verify by comparing idle Windows commit with one and eight panes, running
+`cargo test --locked -p ghostty-vt --lib -- scrollback` and checking deep
+history, compression, resize and pane output. Remove when the vendored
+implementation allocates only the necessary viewport pages on Windows or
+can reserve unused pages without charging Windows commit.

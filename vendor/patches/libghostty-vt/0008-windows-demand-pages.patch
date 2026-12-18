@@ -1,0 +1,19 @@
+diff --git a/vendor/libghostty-vt/src/terminal/PageList.zig b/vendor/libghostty-vt/src/terminal/PageList.zig
+index 94ef9bb..c454f5f 100644
+--- a/vendor/libghostty-vt/src/terminal/PageList.zig
++++ b/vendor/libghostty-vt/src/terminal/PageList.zig
+@@ -32,10 +32,10 @@ const log = std.log.scoped(.page_list);
+ const native_freestanding = builtin.os.tag == .freestanding and
+     !builtin.target.cpu.arch.isWasm();
+ 
+-/// The number of pages we preheat the page pool with. For operating systems
+-/// that support it, pages are demand-paged (see PagePool) so this only
+-/// costs us address space. For other operating systems, we don't preheat.
+-const page_preheat = 4;
++/// Windows charges commit for each page even when it remains untouched.
++/// Start with one viewport page there and let the existing pool grow on
++/// demand. This does not change page sizes or scrollback limits.
++const page_preheat = if (builtin.os.tag == .windows) 1 else 4;
+ 
+ /// The number of nodes we preheat the node pool with. Unlike pages, nodes
+ /// are ordinary heap memory so every idle preheated node costs real

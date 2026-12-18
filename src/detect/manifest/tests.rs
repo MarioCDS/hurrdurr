@@ -425,6 +425,7 @@ fn compiled_rules_are_shared_until_manifest_reload() {
         ));
         let first = load_manifest(Agent::Codex).unwrap();
         let second = load_manifest(Agent::Codex).unwrap();
+        assert!(Arc::ptr_eq(&first.manifest, &second.manifest));
         assert!(!first.compiled_rules.is_empty());
         assert_eq!(
             first.compiled_rules.as_ptr(),
@@ -444,6 +445,7 @@ fn compiled_rules_are_shared_until_manifest_reload() {
 
         reload_manifests_for_agents(&[Agent::Codex]);
         let reloaded = load_manifest(Agent::Codex).unwrap();
+        assert!(!Arc::ptr_eq(&first.manifest, &reloaded.manifest));
         let shared_reload = load_manifest(Agent::Codex).unwrap();
         assert_ne!(
             first.compiled_rules.as_ptr(),
