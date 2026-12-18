@@ -77,7 +77,6 @@ pub(super) fn turn(
     summarizing: bool,
 ) -> io::Result<Reply> {
     let mut cmd = Command::new(provider.name());
-    cmd.env_remove("HURRDURR_HANDOFF").env_remove("HURRDURR_CHAT");
     match provider {
         Provider::Codex => {
             cmd.arg("exec");
@@ -97,7 +96,22 @@ pub(super) fn turn(
             }
         }
     }
-    let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    let launch = |command: &mut Command| {
+        command
+            .env_remove("HURRDURR_HANDOFF")
+            .env_remove("HURRDURR_CHAT")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+    };
+    // Retry only before a process has started. Never replay a failed agent turn.
+    let mut child = match launch(&mut cmd) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound && provider == Provider::Codex => {
+            let path = crate::platform::packaged_codex().ok_or(e)?;
+            launch(Command::new(path).args(cmd.get_args()))?
+        }
+        result => result?,
+    };
     let mut stream = Stream::default();
     let result = (|| -> io::Result<()> {
         child.stdin.take().unwrap().write_all(prompt.as_bytes())?;

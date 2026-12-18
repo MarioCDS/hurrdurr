@@ -480,6 +480,11 @@ mod windows;
 #[cfg(target_os = "windows")]
 pub use windows::*;
 
+#[cfg(not(windows))]
+pub(crate) fn packaged_codex() -> Option<std::path::PathBuf> {
+    None
+}
+
 /// Run independent startup checks in bounded batches on Windows. The caller
 /// handles one slice and any failed spawns. Join in input order so the UI and
 /// the manifest cache always see the same order as sequential discovery.

@@ -5482,3 +5482,59 @@ pub(crate) fn chat_nonce() -> std::io::Result<String> {
         .map_err(|e| std::io::Error::other(e.to_string()))?;
     Ok(format!("{:032x}", guid.to_u128()))
 }
+
+// The Codex desktop package includes a native CLI but does not always publish
+// an app execution alias. Resolve its current installed version only on a PATH miss.
+pub(crate) fn packaged_codex() -> Option<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetPackagesByPackageFamily(
+            family: *const u16,
+            count: *mut u32,
+            names: *mut *mut u16,
+            length: *mut u32,
+            buffer: *mut u16,
+        ) -> i32;
+        fn GetPackagePathByFullName(
+            name: *const u16,
+            length: *mut u32,
+            path: *mut u16,
+        ) -> i32;
+    }
+
+    let family: Vec<u16> = "OpenAI.Codex_2p2nqsd0c76g0\0".encode_utf16().collect();
+    let mut names = [std::ptr::null_mut(); 16];
+    let mut buffer = vec![0u16; 4096];
+    let mut count = names.len() as u32;
+    let mut size = buffer.len() as u32;
+    // SAFETY: both capacities are supplied in elements. The returned pointers
+    // reference strings in buffer and are consumed before buffer is dropped.
+    let result = unsafe {
+        GetPackagesByPackageFamily(
+            family.as_ptr(), &mut count, names.as_mut_ptr(), &mut size, buffer.as_mut_ptr(),
+        )
+    };
+    if result != 0 {
+        return None;
+    }
+    let mut root = vec![0u16; 32768];
+    for name in names.into_iter().take(count as usize) {
+        if name.is_null() {
+            continue;
+        }
+        let mut length = root.len() as u32;
+        // SAFETY: the name belongs to the successful call above and root is
+        // writable for length UTF-16 code units, including the final NUL.
+        let result = unsafe { GetPackagePathByFullName(name, &mut length, root.as_mut_ptr()) };
+        if result == 0 && length > 1 {
+            let path = std::ffi::OsString::from_wide(&root[..length as usize - 1]);
+            let cli = std::path::PathBuf::from(path).join(r"app\resources\codex.exe");
+            if cli.is_absolute() && cli.is_file() {
+                return Some(cli);
+            }
+        }
+    }
+    None
+}

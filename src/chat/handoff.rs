@@ -118,6 +118,23 @@ fn start(
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
     let token = crate::platform::chat_nonce()?;
     let ticket = format!("{}:{token}", listener.local_addr()?.port());
+    // A native command pane starts without the interactive shell's profile.
+    // Carry CLI search paths and config locations, never the entire shell environment.
+    let mut env = std::collections::HashMap::from([
+        ("HURRDURR_CHAT".to_owned(), provider.name().to_owned()),
+        (TICKET.to_owned(), ticket),
+    ]);
+    let home = match provider {
+        Provider::Codex => "CODEX_HOME",
+        Provider::Claude => "CLAUDE_CONFIG_DIR",
+    };
+    for key in ["PATH", home, crate::config::CONFIG_PATH_ENV_VAR] {
+        if let Ok(value) = std::env::var(key) {
+            if !value.is_empty() {
+                env.insert(key.to_owned(), value);
+            }
+        }
+    }
     let response = crate::cli::send_request(&Request {
         id: "chat:handoff".into(),
         method: Method::TabCreate(TabCreateParams {
@@ -126,10 +143,7 @@ fn start(
                 .map_err(|_| io::Error::other("directory is not UTF-8"))?),
             focus: true,
             label: Some(format!("{} / fresh", provider.name())),
-            env: [
-                ("HURRDURR_CHAT".into(), provider.name().into()),
-                (TICKET.into(), ticket),
-            ].into(),
+            env,
         }),
     })?;
     if let Some(error) = response.get("error") {

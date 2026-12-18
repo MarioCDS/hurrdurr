@@ -4,9 +4,9 @@ Extract the entire ZIP into its own folder. Keep the ConPTY runtime and notices 
 
 ## Try a guided chat
 
-Under **Settings > chat**, enable either **Context warnings and handoff** or **Model and effort recommendations**, or both. Click a row or press Space or Enter. Each group has separate automation options. Changes apply when you submit your next line. Both main features and both automatic actions default to off.
+Press **Ctrl+B**, then **S** to open Settings with the default shortcuts. Go to **chat**. Enable either **Context warnings and handoff** or **Model and effort recommendations**, or both. Click a row or press Space or Enter. Each group has separate automation options. Changes apply when you submit your next line. Both main features and both automatic actions default to off.
 
-In a PowerShell pane, change to your project folder. Use one of these commands with an installed, signed-in CLI available on PATH.
+In a PowerShell pane, change to your project folder. Use one of these commands with an installed, signed-in native CLI available on PATH. If Windows cannot find codex.exe, HurrDurr also checks the installed OpenAI Codex desktop package. New tabs inherit the launching pane's CLI search path and provider config directory. Session-only credentials and aliases from a shell profile may need separate setup.
 
 ```powershell
 & $env:HERDR_BIN_PATH chat codex
