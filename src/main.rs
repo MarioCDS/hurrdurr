@@ -1,7 +1,7 @@
 use std::io;
 
 // The upstream version remains available for endpoint compatibility.
-const FORK_VERSION: &str = "0.4.0";
+const FORK_VERSION: &str = "0.5.0";
 
 pub(crate) const HERDR_ENV_VAR: &str = "HERDR_ENV";
 pub(crate) const HERDR_ENV_VALUE: &str = "1";
@@ -241,6 +241,7 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # Sidebar width (auto-scaled based on workspace names, this sets the default)
 # sidebar_width = 26
 # show_tab_numbers = false
+# sidebar_right = false
 
 # Minimum sidebar width when expanded (columns)
 # sidebar_min_width = 18

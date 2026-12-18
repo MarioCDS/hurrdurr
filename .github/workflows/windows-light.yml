@@ -104,7 +104,7 @@ jobs:
           cargo test --locked --bin herdr --target x86_64-pc-windows-msvc -- --test-threads=1 detect::manifest::tests:: windows_foreground_observation windows_quiet_shell
           command_available_finds_windows_command_shims qodercli_availability integration_recommendations_mark_standalone
           pane_scrollback_controls recent_ansi_can_read_styled_scrollback resize_that_removes_scrollback
-          windows_recent_fallback::tests:: windows_process_tree process_pty_bytes
+          windows_recent_fallback::tests:: windows_process_tree process_pty_bytes client::shell:: hurrdurr_
 
       - name: Verify native scrollback growth, compression and resizing
         run: cargo test --locked -p ghostty-vt --lib --target x86_64-pc-windows-msvc -- --test-threads=1 scrollback raw_resize_preserves_content grapheme wide_chars

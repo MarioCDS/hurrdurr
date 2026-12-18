@@ -13,6 +13,7 @@ pub(crate) enum ClientShellKeybindingSource {
 }
 
 pub(crate) struct ClientShellConfig {
+    pub(super) sidebar_right: bool,
     pub(super) show_tab_numbers: bool,
     pub(super) sidebar_width: u16,
     pub(super) sidebar_min_width: u16,
@@ -84,6 +85,7 @@ pub(super) enum ClientMobileTarget {
 
 #[derive(Default)]
 pub(super) struct ShellHitMap {
+    pub(super) outer_cols: u16,
     pub(super) folders: Vec<(Rect, ClientEndpointId, String)>,
     pub(super) machines: Vec<MachineHit>,
     pub(super) workspaces: Vec<WorkspaceHit>,

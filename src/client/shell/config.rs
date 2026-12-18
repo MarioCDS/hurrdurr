@@ -114,6 +114,7 @@ impl ClientShellConfig {
         let theme_runtime = crate::app::client_theme_runtime_from_config(config);
         Self {
             show_tab_numbers: config.ui.show_tab_numbers,
+            sidebar_right: config.ui.sidebar_right,
             sidebar_width: config.ui.sidebar_width,
             sidebar_min_width: config.ui.sidebar_min_width,
             sidebar_max_width: config.ui.sidebar_max_width,
@@ -343,6 +344,7 @@ impl ClientShellConfig {
                 let ui = &config.ui;
                 diagnostics.extend(ui.sound.diagnostics());
                 self.show_tab_numbers = ui.show_tab_numbers;
+                self.sidebar_right = ui.sidebar_right;
                 self.sidebar_width = ui.sidebar_width;
                 self.sidebar_min_width = ui.sidebar_min_width;
                 self.sidebar_max_width = ui.sidebar_max_width;
@@ -416,7 +418,8 @@ impl ClientShellConfig {
             sidebar_width.clamp(min, max)
         }
         .min(cols.saturating_sub(1));
-        let main = Rect::new(sidebar_width, 0, cols.saturating_sub(sidebar_width), rows);
+        let main_x = if self.sidebar_right { 0 } else { sidebar_width };
+        let main = Rect::new(main_x, 0, cols.saturating_sub(sidebar_width), rows);
         let show_tab_bar = rows > 1 && !(self.hide_tab_bar_when_single_tab && tab_count == 1);
         let tab_height = u16::from(show_tab_bar);
         let (tab_bar, pane_surface) = match self.tab_bar_position {
@@ -441,7 +444,7 @@ impl ClientShellConfig {
         };
 
         ClientShellLayout {
-            sidebar: Rect::new(0, 0, sidebar_width, rows),
+            sidebar: Rect::new(if self.sidebar_right { main.width } else { 0 }, 0, sidebar_width, rows),
             tab_bar,
             mobile_header: Rect::default(),
             pane_surface,
@@ -476,6 +479,22 @@ mod tests {
     use crossterm::event::{KeyCode, KeyModifiers};
 
     use super::*;
+
+    #[test]
+    fn hurrdurr_layout_mirrors_sidebar_and_preserves_surface() {
+        let mut shell = ClientShellConfig::from_config(&Config::default());
+        for collapsed in [false, true] {
+            shell.sidebar_right = false;
+            let left = shell.layout(140, 40, collapsed, 2, 26);
+            shell.sidebar_right = true;
+            let right = shell.layout(140, 40, collapsed, 2, 26);
+            assert_eq!(right.pane_surface.width, left.pane_surface.width);
+            assert_eq!(right.pane_surface.x, 0);
+            assert_eq!(right.pane_surface.right(), right.sidebar.x);
+            assert_eq!(right.sidebar.right(), 140);
+            assert_eq!(right.tab_bar.x, 0);
+        }
+    }
 
     #[test]
     fn live_reload_applies_client_owned_sections() {

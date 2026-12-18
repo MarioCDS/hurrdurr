@@ -229,7 +229,7 @@ pub(super) fn render_collapsed(
         hits.sidebar_toggle.x,
         hits.sidebar_toggle.y,
         hits.sidebar_toggle.width,
-        "»",
+        if config.sidebar_right { "«" } else { "»" },
         Style::default().fg(palette.overlay0),
     );
 }
@@ -247,12 +247,15 @@ pub(super) fn render_expanded(
     hits.sidebar_divider = if area.is_empty() {
         Rect::default()
     } else {
-        Rect::new(area.right().saturating_sub(1), area.y, 1, area.height)
+        Rect::new(if area.x == 0 { area.right().saturating_sub(1) } else { area.x }, area.y, 1, area.height)
     };
+    // The section helpers reserve the last column. On the right, reserve the first instead.
+    let mut section_area = area;
+    if config.sidebar_right { section_area.x = section_area.x.saturating_add(1); }
     let (workspace_area, detail_area) =
-        crate::ui::expanded_sidebar_sections(area, state.sidebar_section_split);
+        crate::ui::expanded_sidebar_sections(section_area, state.sidebar_section_split);
     hits.sidebar_section_divider =
-        crate::ui::sidebar_section_divider_rect(area, state.sidebar_section_split);
+        crate::ui::sidebar_section_divider_rect(section_area, state.sidebar_section_split);
     put_text(
         buffer,
         workspace_area.x,
@@ -583,7 +586,7 @@ pub(super) fn render_expanded(
         hits.sidebar_toggle.x,
         hits.sidebar_toggle.y,
         hits.sidebar_toggle.width,
-        "«",
+        if config.sidebar_right { "»" } else { "«" },
         Style::default().fg(palette.overlay0),
     );
 }
