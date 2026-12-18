@@ -1045,8 +1045,17 @@ fn hurrdurr_chat_settings_have_independent_click_targets() {
     state.select_settings_section(ClientSettingsSection::Chat, &mut ClientShellInput::default());
     let frame = state.compose(106, 30).expect("chat settings");
     let text = frame.cells.iter().map(|cell| cell.symbol.as_str()).collect::<String>();
-    assert!(text.contains("[ ] Context warnings"));
-    assert!(text.contains("[ ] Model and effort"));
+    assert!(text.contains("guided chats"));
+    assert!(text.contains("Context warnings"));
+    assert!(text.contains("Model and effort"));
+    let buffer = frame.to_ratatui_buffer().expect("settings buffer");
+    for (rect, index) in &state.hits.settings_choices {
+        let label = crate::chat::OPTIONS[*index].2;
+        assert_eq!(buffer[(rect.x + 3, rect.y)].symbol(), &label[..1]);
+        let value = (rect.right() - 5..rect.right() - 2)
+            .map(|x| buffer[(x, rect.y)].symbol()).collect::<String>();
+        assert_eq!(value, if state.config.chat[*index] { "on " } else { "off" });
+    }
     assert_eq!(state.hits.settings_choices.len(), crate::chat::OPTIONS.len());
     assert!(state.hits.settings_tabs.iter().any(|(rect, tab)| {
         *tab == ClientSettingsSection::Chat && rect.width > 0

@@ -76,6 +76,7 @@ pub(super) fn turn(
     profile: &super::advisor::Profile,
     summarizing: bool,
 ) -> io::Result<Reply> {
+    let _status = super::progress::Progress::start(summarizing);
     let mut cmd = Command::new(provider.name());
     match provider {
         Provider::Codex => {

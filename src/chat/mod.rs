@@ -2,6 +2,7 @@ mod advisor;
 mod agent;
 pub(crate) use advisor::Advisor;
 mod handoff;
+mod progress;
 mod usage;
 
 use std::io::{self, Write};
@@ -39,13 +40,13 @@ impl Default for Context {
 
 pub(crate) const OPTIONS: &[(&str, &str, &str)] = &[
     ("context", "enabled", "Context warnings and handoff"),
-    ("context", "automatic_handoff", "  Auto handoff after a completed turn"),
-    ("context", "review_summary", "  Review summary before opening a tab"),
-    ("context", "preserve_previous_chat", "  Keep previous tab open"),
+    ("context", "automatic_handoff", "Auto handoff after a completed turn"),
+    ("context", "review_summary", "Review summary before opening a tab"),
+    ("context", "preserve_previous_chat", "Keep previous tab open"),
     ("model_advisor", "enabled", "Model and effort recommendations"),
-    ("model_advisor", "suggest_downgrade", "  Suggest lower effort for simple tasks"),
-    ("model_advisor", "suggest_upgrade", "  Suggest higher effort for complex tasks"),
-    ("model_advisor", "automatic_switching", "  Automatically apply suggestions"),
+    ("model_advisor", "suggest_downgrade", "Suggest lower effort for simple tasks"),
+    ("model_advisor", "suggest_upgrade", "Suggest higher effort for complex tasks"),
+    ("model_advisor", "automatic_switching", "Automatically apply suggestions"),
 ];
 pub(crate) type Switches = [bool; OPTIONS.len()];
 
@@ -119,6 +120,7 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
     let mut monitor = usage::Monitor::default();
     println!("One request per line. /help for commands. Settings > chat controls both assistants.");
     while let Some(line) = input("> ")? {
+        let checked = line == "/check" || line.starts_with("/check ");
         let config = Config::load().config;
         let ctx = &config.context;
         if !ctx.enabled {
@@ -134,10 +136,7 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
                 monitor.status(ctx.enabled);
                 continue;
             }
-            cmd if cmd.starts_with("/check ") => {
-                advisor::preview(&cmd[7..], &config.model_advisor, provider);
-                continue;
-            }
+            _ if checked => {}
             "/profile" => {
                 println!("HurrDurr overrides  {}", profile.display());
                 continue;
@@ -170,14 +169,29 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
             cmd if cmd.starts_with('/') => {
                 println!("/context   /handoff   /compact   /notes   /discard   /exit");
                 println!("/check TEXT   /profile   /default   /settings");
+                println!("/check lets you apply the suggestion, change effort, keep settings or cancel.");
                 continue;
             }
             _ => {}
         }
-        let Some(next) = advisor::choose(&line, &config.model_advisor, provider, &profile)? else {
-            continue;
+        let task = if checked {
+            match line.strip_prefix("/check ").map(str::trim) {
+                Some(task) if !task.is_empty() => task.to_owned(),
+                _ => input("Task to check > ")?.unwrap_or_default(),
+            }
+        } else {
+            line
         };
-        let prompt = handoff::prompt(pending.as_deref(), &line);
+        if task.is_empty() {
+            continue;
+        }
+        let next = if checked {
+            advisor::check(&task, &config.model_advisor, provider, &profile)?
+        } else {
+            advisor::choose(&task, &config.model_advisor, provider, &profile)?
+        };
+        let Some(next) = next else { continue };
+        let prompt = handoff::prompt(pending.as_deref(), &task);
         let reply = match agent::turn(provider, session.as_deref(), &prompt, ctx, &next, false) {
             Ok(reply) => reply,
             Err(error) => {

@@ -183,31 +183,109 @@ pub(super) fn preview(line: &str, advisor: &Advisor, provider: Provider) {
     println!("No recommendation. Keep your current settings.");
 }
 
+// An explicit check never authorizes a send by itself. Automatic switching
+// applies only to ordinary chat input. A manual effort overrides the suggested
+// effort while retaining its model, or the current model if there is no suggestion.
+fn resolve(
+    key: &str,
+    current: &Profile,
+    suggested: Option<&Profile>,
+    checked: bool,
+) -> Option<Profile> {
+    let choice = key.trim().to_ascii_lowercase();
+    let effort = match choice.as_str() {
+        "s" | "y" | "yes" | "apply" => return suggested.cloned(),
+        "k" | "keep" => return Some(current.clone()),
+        "" if !checked => return Some(current.clone()),
+        "l" | "low" => "low",
+        "m" | "medium" => "medium",
+        "h" | "high" => "high",
+        "x" | "xhigh" => "xhigh",
+        _ => return None,
+    };
+    Some(Profile {
+        model: suggested.and_then(|p| p.model.clone()).or_else(|| current.model.clone()),
+        effort: Some(effort),
+    })
+}
+
+fn decide(
+    line: &str,
+    advisor: &Advisor,
+    provider: Provider,
+    current: &Profile,
+    checked: bool,
+) -> io::Result<Option<Profile>> {
+    if !checked && !advisor.enabled {
+        return Ok(Some(Profile::default()));
+    }
+    let hint = classify(line);
+    let next = hint.as_ref().and_then(|h| advisor.recommendation(h, provider));
+    if !checked && next.as_ref().is_none_or(|p| p == current) {
+        return Ok(Some(current.clone()));
+    }
+    println!("Current    {}", current.display());
+    if let (Some(hint), Some(suggestion)) = (&hint, &next) {
+        hint.show(suggestion);
+        if !checked && advisor.automatic_switching {
+            println!("Automatic switching enabled. Applying suggestion.");
+            return Ok(next);
+        }
+        println!("[s] Apply recommendation and send");
+    } else {
+        println!("No clear recommendation. Choose an effort or keep the current profile.");
+    }
+    println!("Set effort and send    [l] low   [m] medium   [h] high   [x] extra high");
+    let prompt = if checked {
+        "[k] Send with current settings   [Enter/c] Cancel > "
+    } else {
+        "[Enter/k] Send with current settings   [c] Cancel > "
+    };
+    let choice = input(prompt)?;
+    let selected = choice.as_deref().and_then(|s| resolve(s, current, next.as_ref(), checked));
+    if let Some(selected) = &selected {
+        println!("Sending with {}", selected.display());
+    } else {
+        println!("Cancelled. Nothing sent.");
+    }
+    Ok(selected)
+}
+
 pub(super) fn choose(
     line: &str,
     advisor: &Advisor,
     provider: Provider,
     current: &Profile,
 ) -> io::Result<Option<Profile>> {
-    let keep = Some(current.clone());
-    if !advisor.enabled {
-        return Ok(Some(Profile::default()));
+    decide(line, advisor, provider, current, false)
+}
+
+pub(super) fn check(
+    line: &str,
+    advisor: &Advisor,
+    provider: Provider,
+    current: &Profile,
+) -> io::Result<Option<Profile>> {
+    decide(line, advisor, provider, current, true)
+}
+
+#[test]
+fn hurrdurr_check_needs_consent_and_can_override_effort() {
+    let initial = Profile { model: Some("initial".into()), effort: Some("medium") };
+    let next = Profile { model: Some("recommended".into()), effort: Some("high") };
+    for key in ["", "c", "no", "unknown", "/exit"] {
+        assert_eq!(resolve(key, &initial, Some(&next), true), None);
     }
-    let Some(hint) = classify(line) else { return Ok(keep) };
-    let Some(next) = advisor.recommendation(&hint, provider) else { return Ok(keep) };
-    if *current == next { return Ok(keep); }
-    println!("Current    {}", current.display());
-    hint.show(&next);
-    if advisor.automatic_switching {
-        println!("Automatic switching enabled. Applying suggestion.");
-        return Ok(Some(next));
+    assert_eq!(resolve("s", &initial, None, true), None);
+    assert_eq!(resolve("Y", &initial, Some(&next), true), Some(next.clone()));
+    assert_eq!(resolve("k", &initial, Some(&next), true), Some(initial.clone()));
+    assert_eq!(resolve("", &initial, Some(&next), false), Some(initial.clone()));
+    for (key, effort) in [("l","low"), ("medium","medium"), ("h","high"), ("x","xhigh")] {
+        let p = resolve(key, &initial, Some(&next), true).unwrap();
+        assert_eq!(p.model, next.model);
+        assert_eq!(p.effort, Some(effort));
     }
-    let response = input("Switch and send [s], send anyway [Enter], cancel [c] > ")?;
-    Ok(match response.as_deref() {
-        Some("s" | "S") => Some(next),
-        Some("" | "y") => keep,
-        _ => None,
-    })
+    assert_eq!(resolve("l", &initial, None, true).unwrap().model, initial.model);
 }
 
 #[test]

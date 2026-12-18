@@ -196,20 +196,26 @@ pub(super) fn render_settings_overlay(
             );
         }
         ClientSettingsSection::Chat => {
-            let count = usize::from(content.height);
+            let header = if content.height >= 5 { 3 } else { 0 };
+            if header > 0 {
+                section_header(buffer, content, "guided chats",
+                    "use hurrdurr chat codex or hurrdurr chat claude in a pane", palette);
+            }
+            let count = usize::from(content.height.saturating_sub(header));
             let start = (settings.selected + 1).saturating_sub(count);
             for (row, (i, (_, _, name))) in crate::chat::OPTIONS.iter().enumerate()
                 .skip(start).take(count).enumerate()
             {
-                let rect = Rect::new(content.x, content.y + row as u16, content.width, 1);
-                let label = format!("[{}] {name}", if chat[i] { "x" } else { " " });
-                draw_choice(buffer, rect, &label, settings.selected == i, false, palette);
+                let rect = Rect::new(content.x, content.y + header + row as u16, content.width, 1);
+                let selected = settings.selected == i;
+                let label = Rect::new(rect.x, rect.y, rect.width.saturating_sub(6), 1);
+                draw_choice(buffer, label, name, selected, false, palette);
+                let status = if chat[i] { "on " } else { "off" };
+                let right = Rect::new(label.right(), rect.y, 6, 1);
+                let style = choice_style(selected, palette);
+                buffer.set_style(right, style);
+                put_text(buffer, right.x + 1, right.y, 3, status, style);
                 choice_hits.push((rect, i));
-            }
-            if count > chat.len() + 1 {
-                put_text(buffer, content.x, content.y + chat.len() as u16 + 1, content.width,
-                    "   Start in a pane with hurrdurr chat codex or hurrdurr chat claude",
-                    Style::default().fg(palette.overlay1).bg(palette.panel_bg));
             }
         }
         ClientSettingsSection::Integrations => {
@@ -272,15 +278,12 @@ pub(super) fn render_settings_overlay(
     })
 }
 
-fn render_choice_section(
+fn section_header(
     buffer: &mut Buffer,
     area: Rect,
     title: &str,
     description: &str,
-    choices: &[&str],
-    selected: usize,
     palette: &Palette,
-    hits: &mut Vec<(Rect, usize)>,
 ) {
     put_text(
         buffer,
@@ -301,6 +304,19 @@ fn render_choice_section(
         description,
         Style::default().fg(palette.overlay1).bg(palette.panel_bg),
     );
+}
+
+fn render_choice_section(
+    buffer: &mut Buffer,
+    area: Rect,
+    title: &str,
+    description: &str,
+    choices: &[&str],
+    selected: usize,
+    palette: &Palette,
+    hits: &mut Vec<(Rect, usize)>,
+) {
+    section_header(buffer, area, title, description, palette);
     let row_gap = u16::from(choices.len() > 2);
     for (index, choice) in choices.iter().enumerate() {
         let y = area.y + 3 + index as u16 * (1 + row_gap);
