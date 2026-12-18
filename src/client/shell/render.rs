@@ -198,7 +198,7 @@ pub(super) fn render_mode_bar(
                 }
             }
             ClientShellMode::Terminal => {
-                segments.push((" Input shared. Right-click a pane to stop".to_owned(), base));
+                segments.push((" Input shared. Prefix + Esc to stop".to_owned(), base));
             }
         }
     }

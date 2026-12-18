@@ -700,6 +700,7 @@ impl ClientShellState {
                     return self.focused_pane_id().map(|id| self.typing_target(id));
                 }
                 if key.code == KeyCode::Esc {
+                    self.sync_panes.clear();
                     self.mode = return_mode;
                     outcome.repaint = true;
                     return None;

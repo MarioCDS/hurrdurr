@@ -2,6 +2,8 @@
 
 A Windows-focused fork of Herdr 0.9.5. Run `hurrdurr.exe --session hurrdurr` to keep the server separate from an existing Herdr instance. Configuration, integration identifiers and the endpoint protocol retain upstream names. The upstream updater can replace this build.
 
+See [HurrDurr controls and setup](HURRDURR.md) for private reminders, numbered tabs, nested folders, sync input, sidebar placement and jj commands.
+
 ## Upstream documentation
 
 # herdr

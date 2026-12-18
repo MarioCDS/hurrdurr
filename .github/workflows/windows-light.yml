@@ -23,7 +23,7 @@ jobs:
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
       CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ matrix.rust_opt }}
       CARGO_PROFILE_RELEASE_STRIP: symbols
-      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C link-arg=/OPT:REF,ICF=10 --remap-path-prefix=C:\\Users\\runneradmin\\.cargo\\registry\\src=deps"
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C link-arg=/OPT:REF,ICF=10 --remap-path-prefix=C:\\Users\\runneradmin\\.cargo\\registry\\src=deps --remap-path-prefix=C:\\Users\\runneradmin\\.cargo\\registry\\src\\index.crates.io-1949cf8c6b5b557f=d"
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
@@ -107,7 +107,7 @@ jobs:
           windows_recent_fallback::tests:: windows_process_tree process_pty_bytes client::shell:: hurrdurr_
 
       - name: Verify native scrollback growth, compression and resizing
-        run: cargo test --locked -p ghostty-vt --lib --target x86_64-pc-windows-msvc -- --test-threads=1 scrollback raw_resize_preserves_content grapheme wide_chars
+        run: cargo test --locked -p ghostty-vt --lib --target x86_64-pc-windows-msvc -- --test-threads=1 scrollback raw_resize_preserves_content grapheme wide_chars render_cells_preserve_issue_453
 
   scale-windows:
     if: contains(github.event.head_commit.message, '[scale]')

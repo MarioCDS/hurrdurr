@@ -70,9 +70,7 @@ impl EndpointAgentPresentation {
             .retain(|pane_id, _| pane_ids.contains(pane_id.as_str()));
         self.working
             .retain(|pane_id| pane_ids.contains(pane_id.as_str()));
-        self.manual.retain(|id, seq| snapshot.agents.iter().any(|a|
-            a.pane_id == *id && a.state_change_seq == *seq
-                && matches!(a.agent_status, AgentStatus::Idle | AgentStatus::Done)));
+        self.manual.retain(|id, _| pane_ids.contains(id.as_str()));
         let completions = self
             .pending_completions
             .take()
@@ -83,6 +81,11 @@ impl EndpointAgentPresentation {
             })
             .map(|(_, projection)| projection.completions);
         for agent in &mut snapshot.agents {
+            if !self.manual.is_empty() && (!matches!(agent.agent_status, AgentStatus::Idle | AgentStatus::Done)
+                || self.manual.get(&agent.pane_id) != Some(&agent.state_change_seq))
+            {
+                self.manual.remove(&agent.pane_id);
+            }
             match agent.agent_status {
                 AgentStatus::Working => {
                     self.working.insert(agent.pane_id.clone());

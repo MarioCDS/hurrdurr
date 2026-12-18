@@ -3716,9 +3716,13 @@ impl<'a> RowCellIter<'a> {
         text.clear();
         bytes.clear();
 
+        // Most terminal cells fit in a single scalar. Supplying storage
+        // immediately avoids a second trip through the renderer for each
+        // character. Longer clusters still use the exact size it returns.
+        let mut inline = [0u8; 8];
         let mut buffer = ffi::GhosttyBuffer {
-            ptr: ptr::null_mut(),
-            cap: 0,
+            ptr: inline.as_mut_ptr(),
+            cap: inline.len(),
             len: 0,
         };
         let result = unsafe {
@@ -3733,7 +3737,15 @@ impl<'a> RowCellIter<'a> {
                 return self.raw_cell_text_into(text);
             }
             ffi::GhosttyResult_GHOSTTY_SUCCESS => {
-                return Err(Error(ffi::GhosttyResult_GHOSTTY_INVALID_VALUE));
+                let Some(value) = inline.get(..buffer.len) else {
+                    return Err(Error(ffi::GhosttyResult_GHOSTTY_INVALID_VALUE));
+                };
+                if value.len() == 1 && value[0].is_ascii() {
+                    text.push(char::from(value[0]));
+                } else {
+                    text.push_str(&String::from_utf8_lossy(value));
+                }
+                return Ok(());
             }
             ffi::GhosttyResult_GHOSTTY_OUT_OF_SPACE => {}
             other => return Err(Error(other)),
