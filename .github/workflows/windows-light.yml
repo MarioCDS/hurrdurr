@@ -87,3 +87,4 @@ jobs:
       - name: Check manifests and foreground observation
         run: >-
           cargo test --locked --bin herdr --target x86_64-pc-windows-msvc -- --test-threads=1 detect::manifest::tests:: windows_foreground_observation windows_quiet_shell
+          command_available_finds_windows_command_shims qodercli_availability integration_recommendations_mark_standalone

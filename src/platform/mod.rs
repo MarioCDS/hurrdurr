@@ -469,6 +469,46 @@ pub use macos::*;
 
 #[cfg(target_os = "windows")]
 mod windows;
+#[cfg(target_os = "windows")]
+pub use windows::*;
+
+/// Run independent startup checks in bounded batches on Windows. The caller
+/// handles one slice and any failed spawns. Join in input order so the UI and
+/// the manifest cache always see the same order as sequential discovery.
+pub(crate) fn map_startup_items<T: Sync, R: Send>(
+    items: &[T],
+    check: impl Fn(&T) -> R + Sync,
+) -> Vec<R> {
+    let workers = if cfg!(windows) {
+        std::thread::available_parallelism().map_or(1, |n| n.get().min(4))
+    } else {
+        1
+    };
+    let load = |slice: &[T]| slice.iter().map(&check).collect::<Vec<_>>();
+    if workers == 1 || items.len() <= 1 {
+        return load(items);
+    }
+    std::thread::scope(|scope| {
+        let mut chunks = items.chunks(items.len().div_ceil(workers));
+        let first = chunks.next().unwrap_or_default();
+        let jobs = chunks
+            .map(|chunk| {
+                let job = std::thread::Builder::new()
+                    .name("herdr-discovery".into())
+                    .spawn_scoped(scope, move || load(chunk));
+                (chunk, job)
+            })
+            .collect::<Vec<_>>();
+        let mut result = load(first);
+        for (chunk, job) in jobs {
+            match job {
+                Ok(handle) => result.extend(handle.join().expect("startup check panicked")),
+                Err(_) => result.extend(load(chunk)),
+            }
+        }
+        result
+    })
+}
 
 pub(crate) fn server_runtime() -> std::io::Result<tokio::runtime::Runtime> {
     let mut builder = tokio::runtime::Builder::new_multi_thread();
@@ -476,9 +516,6 @@ pub(crate) fn server_runtime() -> std::io::Result<tokio::runtime::Runtime> {
     windows::configure_server_workers(&mut builder);
     builder.enable_all().build()
 }
-#[cfg(target_os = "windows")]
-pub use windows::*;
-
 #[cfg(not(windows))]
 pub(crate) use process_cwd as pane_process_cwd;
 

@@ -235,7 +235,7 @@ pub(crate) fn installed_integration_statuses() -> Vec<super::IntegrationStatus> 
 }
 
 pub(crate) fn integration_recommendations() -> Vec<super::IntegrationRecommendation> {
-    integration_specs()
+    let mut recommendations = integration_specs()
         .into_iter()
         .filter_map(|(target, path, expected_version)| {
             if !integration_target_supported(target) {
@@ -247,13 +247,21 @@ pub(crate) fn integration_recommendations() -> Vec<super::IntegrationRecommendat
                 target,
                 label: integration_target_label(target),
                 command: integration_target_command(target),
-                available: integration_target_available(target)
-                    || status.state != super::IntegrationStatusKind::NotInstalled,
+                available: status.state != super::IntegrationStatusKind::NotInstalled,
                 path,
                 state: status.state,
             })
         })
-        .collect()
+        .collect::<Vec<_>>();
+    // Only search PATH for targets whose status does not already establish
+    // availability. Never cache PATH results across explicit refreshes.
+    let available = crate::platform::map_startup_items(&recommendations, |item| {
+        item.available || integration_target_available(item.target)
+    });
+    for (item, found) in recommendations.iter_mut().zip(available) {
+        item.available = found;
+    }
+    recommendations
 }
 
 pub(crate) fn outdated_installed_integrations() -> Vec<super::IntegrationStatus> {

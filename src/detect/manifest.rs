@@ -326,45 +326,8 @@ fn manifest_cache() -> &'static RwLock<ManifestCache> {
 }
 
 fn build_manifest_cache() -> ManifestCache {
-    let agents = Agent::SCREEN_MANIFEST_AGENTS;
-    let workers = if cfg!(windows) {
-        std::thread::available_parallelism().map_or(1, |n| n.get().min(4))
-    } else {
-        1
-    };
-    let load = |agents: &[Agent]| {
-        agents
-            .iter()
-            .copied()
-            .map(|agent| (agent, load_manifest_uncached(agent)))
-            .collect::<Vec<_>>()
-    };
-    if workers == 1 {
-        return ManifestCache {
-            manifests: load(&agents),
-        };
-    }
-    // Keep manifest order deterministic and publish only a complete cache.
-    // If a worker cannot start, load its slice on the caller instead.
-    let manifests = std::thread::scope(|scope| {
-        let mut chunks = agents.chunks(agents.len().div_ceil(workers));
-        let first = chunks.next().unwrap_or_default();
-        let jobs = chunks
-            .map(|chunk| {
-                let job = std::thread::Builder::new()
-                    .name("herdr-manifests".into())
-                    .spawn_scoped(scope, move || load(chunk));
-                (chunk, job)
-            })
-            .collect::<Vec<_>>();
-        let mut manifests = load(first);
-        for (chunk, job) in jobs {
-            match job {
-                Ok(handle) => manifests.extend(handle.join().expect("manifest loader panicked")),
-                Err(_) => manifests.extend(load(chunk)),
-            }
-        }
-        manifests
+    let manifests = crate::platform::map_startup_items(&Agent::SCREEN_MANIFEST_AGENTS, |&agent| {
+        (agent, load_manifest_uncached(agent))
     });
     ManifestCache { manifests }
 }
