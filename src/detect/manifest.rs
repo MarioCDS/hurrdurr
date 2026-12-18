@@ -139,6 +139,10 @@ struct ManifestCache {
 #[derive(Debug, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AgentManifest {
+    // Parsing checks every regex. Move those exact compiled rules into the
+    // detection cache instead of compiling them again during activation.
+    #[serde(skip)]
+    prepared: Option<Arc<[CompiledRule]>>,
     id: String,
     version: Option<ManifestVersion>,
     min_engine_version: Option<u32>,
@@ -322,12 +326,47 @@ fn manifest_cache() -> &'static RwLock<ManifestCache> {
 }
 
 fn build_manifest_cache() -> ManifestCache {
-    ManifestCache {
-        manifests: Agent::SCREEN_MANIFEST_AGENTS
-            .into_iter()
+    let agents = Agent::SCREEN_MANIFEST_AGENTS;
+    let workers = if cfg!(windows) {
+        std::thread::available_parallelism().map_or(1, |n| n.get().min(4))
+    } else {
+        1
+    };
+    let load = |agents: &[Agent]| {
+        agents
+            .iter()
+            .copied()
             .map(|agent| (agent, load_manifest_uncached(agent)))
-            .collect(),
+            .collect::<Vec<_>>()
+    };
+    if workers == 1 {
+        return ManifestCache {
+            manifests: load(&agents),
+        };
     }
+    // Keep manifest order deterministic and publish only a complete cache.
+    // If a worker cannot start, load its slice on the caller instead.
+    let manifests = std::thread::scope(|scope| {
+        let mut chunks = agents.chunks(agents.len().div_ceil(workers));
+        let first = chunks.next().unwrap_or_default();
+        let jobs = chunks
+            .map(|chunk| {
+                let job = std::thread::Builder::new()
+                    .name("herdr-manifests".into())
+                    .spawn_scoped(scope, move || load(chunk));
+                (chunk, job)
+            })
+            .collect::<Vec<_>>();
+        let mut manifests = load(first);
+        for (chunk, job) in jobs {
+            match job {
+                Ok(handle) => manifests.extend(handle.join().expect("manifest loader panicked")),
+                Err(_) => manifests.extend(load(chunk)),
+            }
+        }
+        manifests
+    });
+    ManifestCache { manifests }
 }
 
 fn manifest_summaries_from_cache(cache: &ManifestCache) -> Vec<AgentManifestSummary> {
@@ -686,13 +725,16 @@ fn load_manifest_uncached(agent: Agent) -> Option<LoadedManifest> {
 }
 
 fn loaded_manifest(
-    manifest: AgentManifest,
+    mut manifest: AgentManifest,
     source: ManifestSource,
     warning: Option<String>,
     cached_remote_version: Option<String>,
     local_override_shadowing_remote: bool,
 ) -> Result<LoadedManifest, String> {
-    let compiled_rules = compile_manifest(&manifest)?.into();
+    let compiled_rules = match manifest.prepared.take() {
+        Some(rules) => rules,
+        None => compile_manifest(&manifest)?.into(),
+    };
     Ok(LoadedManifest {
         manifest,
         compiled_rules,
@@ -879,8 +921,9 @@ pub(crate) struct ParsedRemoteManifest {
 }
 
 pub(crate) fn parse_manifest(content: &str) -> Result<AgentManifest, String> {
-    let manifest = toml::from_str::<AgentManifest>(content).map_err(|err| err.to_string())?;
+    let mut manifest = toml::from_str::<AgentManifest>(content).map_err(|err| err.to_string())?;
     validate_manifest(&manifest)?;
+    manifest.prepared = Some(compile_manifest(&manifest)?.into());
     Ok(manifest)
 }
 
@@ -991,8 +1034,6 @@ fn validate_gate(
     if !gate_has_positive_matcher(gate) {
         return Err(format!("{context} must contain a positive matcher"));
     }
-    validate_regex_patterns(&gate.regex, context, "regex")?;
-    validate_regex_patterns(&gate.line_regex, context, "line_regex")?;
     for nested in &gate.all {
         validate_gate(nested, "all gate", depth + 1, complexity)?;
     }
@@ -1024,8 +1065,6 @@ fn validate_not_gate(
     if !gate_has_any_matcher(gate) {
         return Err("not gate must contain a matcher".to_string());
     }
-    validate_regex_patterns(&gate.regex, "not gate", "regex")?;
-    validate_regex_patterns(&gate.line_regex, "not gate", "line_regex")?;
     for nested in &gate.all {
         validate_gate(nested, "not all gate", depth + 1, complexity)?;
     }
@@ -1066,15 +1105,6 @@ fn validate_matcher_limits(
                 "{context} matcher exceeds max length {MAX_MATCHER_CHARS}"
             ));
         }
-    }
-    Ok(())
-}
-
-fn validate_regex_patterns(patterns: &[String], context: &str, field: &str) -> Result<(), String> {
-    for pattern in patterns {
-        Regex::new(pattern).map_err(|err| {
-            format!("{context} contains invalid {field} pattern {pattern:?}: {err}")
-        })?;
     }
     Ok(())
 }
@@ -1187,12 +1217,17 @@ fn compile_gate(gate: &ManifestGate) -> Result<CompiledGate, String> {
         regex: gate
             .regex
             .iter()
-            .map(|pattern| Regex::new(pattern).map_err(|err| err.to_string()))
+            .map(|pattern| {
+                Regex::new(pattern).map_err(|err| format!("invalid regex pattern {pattern:?}: {err}"))
+            })
             .collect::<Result<_, _>>()?,
         line_regex: gate
             .line_regex
             .iter()
-            .map(|pattern| Regex::new(pattern).map_err(|err| err.to_string()))
+            .map(|pattern| {
+                Regex::new(pattern)
+                    .map_err(|err| format!("invalid line_regex pattern {pattern:?}: {err}"))
+            })
             .collect::<Result<_, _>>()?,
     })
 }

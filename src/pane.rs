@@ -705,13 +705,24 @@ fn should_observe_foreground_process_group(
     elapsed: std::time::Duration,
     input: ProcessProbeInput,
 ) -> bool {
-    !input.has_process_probe
-        || input.current_agent.is_none()
+    // Windows foreground detection takes a system process snapshot. For a
+    // quiet, already probed shell, use the slow acquisition cadence. Input,
+    // restore, release and the fast acquisition window still bypass it.
+    if !input.has_process_probe
         || input.suppressed_agent.is_some()
         || input.pending_foreground_shell_clear
         || input.pending_restore_probe
         || content_changed
-        || (lifecycle_authority && elapsed >= PROCESS_RECHECK_IDENTIFIED)
+    {
+        return true;
+    }
+    if input.current_agent.is_none() {
+        return input
+            .acquisition_age
+            .is_some_and(|age| age <= PROCESS_ACQUISITION_FAST_WINDOW)
+            || elapsed >= PROCESS_ACQUISITION_SLOW_RECHECK;
+    }
+    (lifecycle_authority && elapsed >= PROCESS_RECHECK_IDENTIFIED)
         || (!lifecycle_authority && input.elapsed_since_process_check >= PROCESS_RECHECK_IDENTIFIED)
 }
 
@@ -6046,6 +6057,20 @@ mod tests {
             pending_restore_probe: false,
             elapsed_since_process_check: std::time::Duration::from_secs(1),
         }
+    }
+
+    #[test]
+    fn windows_quiet_shell_still_rechecks_and_wakes_on_output() {
+        let input = process_probe_input();
+        let tick = std::time::Duration::from_millis(500);
+        assert!(!should_observe_foreground_process_group(false, false, tick, input));
+        assert!(should_observe_foreground_process_group(false, true, tick, input));
+        assert!(should_observe_foreground_process_group(
+            false,
+            false,
+            PROCESS_ACQUISITION_SLOW_RECHECK,
+            input
+        ));
     }
 
     #[test]

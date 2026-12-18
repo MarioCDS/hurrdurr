@@ -108,6 +108,8 @@ struct EndpointReader<'a> {
 
 impl io::Read for EndpointReader<'_> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        // A successful read ends the backoff, even for a partial frame.
+        let mut empty_polls = 0u8;
         loop {
             if self.stopped.load(Ordering::Acquire) {
                 return Ok(0);
@@ -116,7 +118,8 @@ impl io::Read for EndpointReader<'_> {
                 crate::ipc::LocalStreamReadCount::Data(count) => return Ok(count),
                 crate::ipc::LocalStreamReadCount::Closed => return Ok(0),
                 crate::ipc::LocalStreamReadCount::Pending => {
-                    crate::platform::wait_client_stream_readable(self.stream)?;
+                    crate::platform::wait_client_stream_readable(self.stream, empty_polls)?;
+                    empty_polls = empty_polls.saturating_add(1);
                 }
             }
         }

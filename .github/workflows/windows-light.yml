@@ -60,3 +60,29 @@ jobs:
             herdr-windows-x86_64.zip
             BUILD_INFO.txt
           retention-days: 7
+
+  test-windows:
+    runs-on: windows-2022
+    env:
+      RUST_TOOLCHAIN_VERSION: "1.96.1"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      LIBGHOSTTY_VT_OPTIMIZE: ReleaseFast
+      LIBGHOSTTY_VT_SIMD: "true"
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # v1
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN_VERSION }}
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install Zig
+        uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
+        with:
+          version: 0.16.0
+
+      - name: Check manifests and foreground observation
+        run: cargo test --locked --bin herdr --target x86_64-pc-windows-msvc -- --test-threads=1 detect::manifest::tests:: windows_foreground_observation windows_quiet_shell

@@ -207,10 +207,18 @@ impl RemoteBridgeWake {
 
 pub(crate) fn wait_client_stream_readable(
     _stream: &crate::ipc::LocalStream,
+    empty_polls: u8,
 ) -> std::io::Result<()> {
     // Sync named pipes have no read timeout. The caller peeks before each read and checks its
     // cancellation flag between polls, including when a frame arrives in several fragments.
-    std::thread::sleep(Duration::from_millis(2));
+    // Keep rapid polling throughout a burst. After ~100 ms of silence,
+    // avoid waking the reader 500 times per second while waiting for input.
+    let delay = match empty_polls {
+        0..=23 => 2,
+        24..=39 => 4,
+        _ => 12,
+    };
+    std::thread::sleep(Duration::from_millis(delay));
     Ok(())
 }
 

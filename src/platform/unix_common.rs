@@ -136,7 +136,10 @@ pub(crate) fn write_client_stream(
     Ok(())
 }
 
-pub(crate) fn wait_client_stream_readable(stream: &crate::ipc::LocalStream) -> std::io::Result<()> {
+pub(crate) fn wait_client_stream_readable(
+    stream: &crate::ipc::LocalStream,
+    _empty_polls: u8,
+) -> std::io::Result<()> {
     use std::os::fd::{AsFd as _, AsRawFd as _};
     let crate::ipc::LocalStream::UdSocket(stream) = stream;
     let mut descriptor = libc::pollfd {
