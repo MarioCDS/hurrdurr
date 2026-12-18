@@ -469,6 +469,13 @@ pub use macos::*;
 
 #[cfg(target_os = "windows")]
 mod windows;
+
+pub(crate) fn server_runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    let mut builder = tokio::runtime::Builder::new_multi_thread();
+    #[cfg(windows)]
+    windows::configure_server_workers(&mut builder);
+    builder.enable_all().build()
+}
 #[cfg(target_os = "windows")]
 pub use windows::*;
 

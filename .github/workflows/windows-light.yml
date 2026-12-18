@@ -1,0 +1,19 @@
+name: Windows light
+on:
+  push:
+    branches: [windows-light]
+    paths: ['src/**', 'Cargo.*', '.github/workflows/windows-light.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      RUST_TOOLCHAIN_VERSION: "1.96.1"
+      LIBGHOSTTY_VT_OPTIMIZE: ReleaseFast
+      LIBGHOSTTY_VT_SIMD: "true"
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: s
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+    steps:
+      - uses: act

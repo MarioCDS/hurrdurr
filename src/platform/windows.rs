@@ -14,6 +14,16 @@ use std::{
 };
 
 mod clipboard_image;
+
+// Keep the fixed cost of a persistent session small. Pane I/O uses separate
+// threads. Leave explicit Tokio tuning intact for high-throughput workloads.
+pub(super) fn configure_server_workers(builder: &mut tokio::runtime::Builder) {
+    if std::env::var_os("TOKIO_WORKER_THREADS").is_none() {
+        if let Ok(cpus) = std::thread::available_parallelism() {
+            builder.worker_threads(cpus.get().min(2));
+        }
+    }
+}
 mod config_backup;
 mod notifications;
 pub(crate) use notifications::{
