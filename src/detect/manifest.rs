@@ -125,8 +125,6 @@ struct LoadedManifest {
     // Readers share the parsed gate tree as well as the compiled matchers.
     // Reload replaces the cache entry without invalidating in-flight readers.
     manifest: Arc<AgentManifest>,
-    // Keep Regex search caches warm across manifest loads and pane polling.
-    compiled_rules: Arc<[CompiledRule]>,
     source: ManifestSource,
     warning: Option<String>,
     cached_remote_version: Option<String>,
@@ -141,10 +139,10 @@ struct ManifestCache {
 #[derive(Debug, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AgentManifest {
-    // Parsing checks every regex. Move those exact compiled rules into the
-    // detection cache instead of compiling them again during activation.
+    // External manifests are compiled during validation. Built-in Windows
+    // rules are checked in CI and compiled once on first use by any pane.
     #[serde(skip)]
-    prepared: Option<Arc<[CompiledRule]>>,
+    prepared: OnceLock<Arc<[CompiledRule]>>,
     id: String,
     version: Option<ManifestVersion>,
     min_engine_version: Option<u32>,
@@ -445,7 +443,7 @@ fn evaluate_loaded_manifest(
         .manifest
         .rules
         .iter()
-        .zip(loaded.compiled_rules.iter())
+        .zip(loaded.compiled_rules().iter())
     {
         let region_text = region(input, &rule.region);
         let matched_rule = compiled_rule_matches(compiled_rule, region_text);
@@ -693,20 +691,28 @@ fn load_manifest_uncached(agent: Agent) -> Option<LoadedManifest> {
     }
 }
 
+impl LoadedManifest {
+    fn compiled_rules(&self) -> &[CompiledRule] {
+        self.manifest.prepared.get_or_init(|| {
+            compile_manifest(&self.manifest)
+                .expect("bundled agent rules must compile")
+                .into()
+        })
+    }
+}
+
 fn loaded_manifest(
-    mut manifest: AgentManifest,
+    manifest: AgentManifest,
     source: ManifestSource,
     warning: Option<String>,
     cached_remote_version: Option<String>,
     local_override_shadowing_remote: bool,
 ) -> Result<LoadedManifest, String> {
-    let compiled_rules = match manifest.prepared.take() {
-        Some(rules) => rules,
-        None => compile_manifest(&manifest)?.into(),
-    };
+    if !matches!(&source, ManifestSource::Bundled) && manifest.prepared.get().is_none() {
+        return Err("unvalidated external agent rules".to_string());
+    }
     Ok(LoadedManifest {
         manifest: Arc::new(manifest),
-        compiled_rules,
         source,
         warning,
         cached_remote_version,
@@ -742,8 +748,12 @@ fn bundled_manifest(agent: Agent) -> Option<AgentManifest> {
         .iter()
         .find(|(manifest_id, _)| *manifest_id == id)
         .map(|(_, content)| {
-            parse_manifest(content)
-                .unwrap_or_else(|err| panic!("bundled {id} manifest is invalid: {err}"))
+            let parsed = if cfg!(windows) {
+                parse_manifest_structure(content)
+            } else {
+                parse_manifest(content)
+            };
+            parsed.unwrap_or_else(|err| panic!("bundled {id} manifest is invalid: {err}"))
         })
 }
 
@@ -889,10 +899,15 @@ pub(crate) struct ParsedRemoteManifest {
     pub(crate) version: ManifestVersion,
 }
 
-pub(crate) fn parse_manifest(content: &str) -> Result<AgentManifest, String> {
-    let mut manifest = toml::from_str::<AgentManifest>(content).map_err(|err| err.to_string())?;
+fn parse_manifest_structure(content: &str) -> Result<AgentManifest, String> {
+    let manifest = toml::from_str::<AgentManifest>(content).map_err(|err| err.to_string())?;
     validate_manifest(&manifest)?;
-    manifest.prepared = Some(compile_manifest(&manifest)?.into());
+    Ok(manifest)
+}
+
+pub(crate) fn parse_manifest(content: &str) -> Result<AgentManifest, String> {
+    let mut manifest = parse_manifest_structure(content)?;
+    manifest.prepared = OnceLock::from(Arc::from(compile_manifest(&manifest)?));
     Ok(manifest)
 }
 

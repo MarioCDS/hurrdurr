@@ -426,10 +426,10 @@ fn compiled_rules_are_shared_until_manifest_reload() {
         let first = load_manifest(Agent::Codex).unwrap();
         let second = load_manifest(Agent::Codex).unwrap();
         assert!(Arc::ptr_eq(&first.manifest, &second.manifest));
-        assert!(!first.compiled_rules.is_empty());
+        assert!(!first.compiled_rules().is_empty());
         assert_eq!(
-            first.compiled_rules.as_ptr(),
-            second.compiled_rules.as_ptr(),
+            first.compiled_rules().as_ptr(),
+            second.compiled_rules().as_ptr(),
             "cached loads must retain the same compiled rules and regex search caches"
         );
 
@@ -439,8 +439,8 @@ fn compiled_rules_are_shared_until_manifest_reload() {
         ));
         let unchanged = load_manifest(Agent::Codex).unwrap();
         assert_eq!(
-            first.compiled_rules.as_ptr(),
-            unchanged.compiled_rules.as_ptr()
+            first.compiled_rules().as_ptr(),
+            unchanged.compiled_rules().as_ptr()
         );
 
         reload_manifests_for_agents(&[Agent::Codex]);
@@ -448,19 +448,19 @@ fn compiled_rules_are_shared_until_manifest_reload() {
         assert!(!Arc::ptr_eq(&first.manifest, &reloaded.manifest));
         let shared_reload = load_manifest(Agent::Codex).unwrap();
         assert_ne!(
-            first.compiled_rules.as_ptr(),
-            reloaded.compiled_rules.as_ptr()
+            first.compiled_rules().as_ptr(),
+            reloaded.compiled_rules().as_ptr()
         );
         assert_eq!(
-            reloaded.compiled_rules.as_ptr(),
-            shared_reload.compiled_rules.as_ptr()
+            reloaded.compiled_rules().as_ptr(),
+            shared_reload.compiled_rules().as_ptr()
         );
         assert!(compiled_rule_matches(
-            &first.compiled_rules[0],
+            &first.compiled_rules()[0],
             "cached-ready"
         ));
         assert!(!compiled_rule_matches(
-            &first.compiled_rules[0],
+            &first.compiled_rules()[0],
             "new-ready"
         ));
         assert_eq!(
@@ -474,8 +474,8 @@ fn compiled_rules_are_shared_until_manifest_reload() {
                 scope.spawn(move || {
                     let loaded = load_manifest(Agent::Codex).unwrap();
                     assert_eq!(
-                        loaded.compiled_rules.as_ptr(),
-                        reloaded.compiled_rules.as_ptr()
+                        loaded.compiled_rules().as_ptr(),
+                        reloaded.compiled_rules().as_ptr()
                     );
                     for _ in 0..8 {
                         assert_eq!(detect(Agent::Codex, "new-ready").state, AgentState::Working);
@@ -682,11 +682,15 @@ fn screen_regions_extract_structure_without_classifying_agent_state() {
 #[test]
 fn all_bundled_manifests_parse_and_validate() {
     for agent in Agent::SCREEN_MANIFEST_AGENTS {
-        assert!(
-            bundled_manifest(agent).is_some(),
-            "missing bundled manifest for {}",
-            agent_label(agent)
-        );
+        let manifest = bundled_manifest(agent).expect("missing bundled manifest");
+        let loaded = bundled_loaded_manifest(agent, manifest, None, None, false);
+        if cfg!(windows) {
+            assert!(loaded.manifest.prepared.get().is_none());
+        }
+        let other_pane = loaded.clone();
+        let rules = loaded.compiled_rules();
+        assert_eq!(rules.len(), loaded.manifest.rules.len());
+        assert_eq!(rules.as_ptr(), other_pane.compiled_rules().as_ptr());
     }
 }
 
