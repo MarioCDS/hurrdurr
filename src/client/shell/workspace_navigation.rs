@@ -114,6 +114,9 @@ impl ClientShellState {
                     .iter()
                     .enumerate()
                     .map(|(index, _)| WorkspaceEntry {
+                        folder_end: 0,
+                        folder_root: 0,
+                        depth: 0,
                         index,
                         indented: false,
                         last_child: false,

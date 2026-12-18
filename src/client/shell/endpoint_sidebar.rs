@@ -283,7 +283,7 @@ pub(super) fn render_expanded(
             let collapsed_groups = collapsed_groups_for_endpoint(state, &endpoint.endpoint_id)
                 .unwrap_or(&empty_collapsed_groups);
             rows.extend(
-                super::sidebar::workspace_entries(snapshot, collapsed_groups)
+                super::sidebar::grouped_entries(snapshot, collapsed_groups, true)
                     .into_iter()
                     .map(|entry| Row::Workspace {
                         endpoint: endpoint_index,
@@ -305,6 +305,7 @@ pub(super) fn render_expanded(
         .iter()
         .map(|row| match row {
             Row::Endpoint(_) => 1,
+            Row::Workspace { entry, .. } if entry.folder_end != 0 => 1,
             Row::Workspace { endpoint, entry } => {
                 let endpoint = &state.endpoints[*endpoint];
                 let collapsed_groups = collapsed_groups_for_endpoint(state, &endpoint.endpoint_id)
@@ -352,6 +353,7 @@ pub(super) fn render_expanded(
     let reveal_focus = !body.is_empty() && std::mem::take(state.reveal_focused_workspace);
     if reveal_navigation || reveal_focus {
         let selected_row = rows.iter().position(|row| match row {
+            Row::Workspace { entry, .. } if entry.folder_end != 0 => false,
             Row::Workspace { endpoint, entry } => {
                 let endpoint = &state.endpoints[*endpoint];
                 endpoint
@@ -442,6 +444,13 @@ pub(super) fn render_expanded(
                 };
                 let collapsed_groups = collapsed_groups_for_endpoint(state, &endpoint.endpoint_id)
                     .unwrap_or(&empty_collapsed_groups);
+                if entry.folder_end != 0 {
+                    if y >= body.bottom() { break; }
+                    super::sidebar::draw_folder(buffer, Rect::new(body.x, y, content_width, 1),
+                        snapshot, entry, collapsed_groups, &endpoint.endpoint_id, hits, palette);
+                    y = y.saturating_add(1).saturating_add(gaps[row_index]);
+                    continue;
+                }
                 let status = super::sidebar::displayed_workspace_status(
                     snapshot,
                     workspace,

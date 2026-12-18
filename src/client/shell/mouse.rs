@@ -2107,6 +2107,14 @@ impl ClientShellState {
                     outcome.repaint = true;
                     return;
                 }
+                if let Some((_, ep, key)) = self.hits.folders.iter()
+                    .find(|(rect, _, _)| super::contains(*rect, point)).cloned()
+                {
+                    self.toggle_collapsed_group(&ep, key);
+                    self.persist_chrome_preferences(outcome);
+                    outcome.repaint = true;
+                    return;
+                }
                 let group_toggle = self.hits.workspaces.iter().find_map(|hit| {
                     let (rect, key) = hit.group_toggle.as_ref()?;
                     super::contains(*rect, point).then(|| (hit.endpoint_id.clone(), key.clone()))

@@ -226,7 +226,7 @@ pub(crate) fn render_sidebar(
             .add_modifier(Modifier::BOLD),
     );
 
-    let entries = workspace_entries(snapshot, state.collapsed_groups);
+    let entries = grouped_entries(snapshot, state.collapsed_groups, true);
     let body = Rect::new(
         workspace_area.x,
         workspace_area.y.saturating_add(WORKSPACE_HEADER_ROWS),
@@ -239,6 +239,7 @@ pub(crate) fn render_sidebar(
     let row_heights = entries
         .iter()
         .map(|entry| {
+            if entry.folder_end != 0 { return 1; }
             snapshot
                 .workspaces
                 .get(entry.index)
@@ -274,7 +275,7 @@ pub(crate) fn render_sidebar(
     if !body.is_empty() && std::mem::take(state.reveal_focused_workspace) {
         if let Some(target) = entries
             .iter()
-            .position(|entry| snapshot.workspaces[entry.index].focused)
+            .position(|entry| entry.folder_end == 0 && snapshot.workspaces[entry.index].focused)
         {
             *state.workspace_scroll = super::scroll::list_scroll_start_to_reveal(
                 &row_heights,
@@ -303,6 +304,13 @@ pub(crate) fn render_sidebar(
         let Some(workspace) = snapshot.workspaces.get(entry.index) else {
             continue;
         };
+        if entry.folder_end != 0 {
+            if y >= body.bottom() { break; }
+            draw_folder(buffer, Rect::new(body.x, y, content_width, 1), snapshot, entry,
+                state.collapsed_groups, &ClientEndpointId::Local, hits, palette);
+            y = y.saturating_add(1).saturating_add(gaps[entry_position]);
+            continue;
+        }
         let status = displayed_workspace_status(snapshot, workspace, state.collapsed_groups);
         let rows = workspace_rows(workspace, status, entry.indented, &config.spaces);
         let row_height = (rows.len().max(1).min(u16::MAX as usize) as u16).min(body.height);
@@ -455,12 +463,112 @@ pub(crate) fn render_sidebar(
     );
 }
 
+// Folder membership is part of the persisted custom name. Only an explicit
+// @/ prefix opts in, so ordinary repository and branch names are untouched.
+fn folder_path(workspace: &ClientShellWorkspace) -> Option<&str> {
+    if !workspace.custom_label { return None; }
+    let path = workspace.label.strip_prefix("@/")?;
+    let (parent, leaf) = path.rsplit_once('/')?;
+    if leaf.trim().is_empty() || parent.split('/').any(|s| s.trim().is_empty()) {
+        return None;
+    }
+    Some(parent)
+}
+
 pub(crate) fn workspace_entries(
     snapshot: &ClientShellSnapshot,
     collapsed_groups: &HashSet<String>,
 ) -> Vec<WorkspaceEntry> {
+    grouped_entries(snapshot, collapsed_groups, false)
+}
+
+fn arrange_folders(
+    snapshot: &ClientShellSnapshot,
+    entries: Vec<WorkspaceEntry>,
+    collapsed: &HashSet<String>,
+    headers: bool,
+) -> Vec<WorkspaceEntry> {
+    let mut sorted = Vec::with_capacity(entries.len());
+    let mut parent = None;
+    let mut root = 0;
+    for mut entry in entries {
+        let path = folder_path(&snapshot.workspaces[entry.index]);
+        if !entry.indented { parent = path; root = entry.index; }
+        entry.folder_root = if path.is_some() { entry.index } else { root };
+        sorted.push((path.or(parent).unwrap_or(""), entry));
+    }
+    // Compare components so that A, A/B and A-2 cannot split the A group.
+    sorted.sort_by(|a, b| a.0.split('/').cmp(b.0.split('/')));
+    let mut out = Vec::with_capacity(sorted.len());
+    let mut previous = "";
+    for (path, mut entry) in sorted {
+        let mut hidden = false;
+        if !path.is_empty() {
+            let mut end = 0;
+            for part in path.split('/') {
+                if end > 0 { end += 1; }
+                end += part.len();
+                let prefix = &path[..end];
+                let key = format!("folder:{prefix}");
+                if headers && previous != prefix
+                    && !previous.strip_prefix(prefix).is_some_and(|s| s.starts_with('/'))
+                {
+                    out.push(WorkspaceEntry { folder_end: end, ..entry });
+                }
+                if collapsed.contains(&key) { hidden = true; break; }
+            }
+            entry.depth = path.split('/').count().min(12) as u16;
+        }
+        if !hidden { out.push(entry); }
+        previous = path;
+    }
+    out
+}
+
+pub(in crate::client::shell) fn draw_folder(
+    buffer: &mut Buffer, rect: Rect, snapshot: &ClientShellSnapshot, entry: &WorkspaceEntry,
+    collapsed: &HashSet<String>, endpoint: &ClientEndpointId, hits: &mut ShellHitMap,
+    palette: &Palette,
+) {
+    let path = &snapshot.workspaces[entry.folder_root].label[2..2 + entry.folder_end];
+    let key = format!("folder:{path}");
+    let marker = if collapsed.contains(&key) { ">" } else { "v" };
+    let indent = (path.matches('/').count().min(12) as u16 * 2 + 1).min(rect.width.saturating_sub(3));
+    let name = path.rsplit('/').next().unwrap_or(path);
+    put_text(buffer, rect.x + indent, rect.y, rect.width.saturating_sub(indent),
+        &format!("{marker} {name}"), Style::default().fg(palette.accent).add_modifier(Modifier::BOLD));
+    hits.folders.push((rect, endpoint.clone(), key));
+}
+
+#[cfg(test)]
+#[test]
+fn hurrdurr_nested_folders_keep_siblings_and_hide_children() {
+    let mut s = crate::client::shell::tests::snapshot();
+    let base = s.workspaces[0].clone();
+    s.workspaces = ["@/Work/Z/one", "@/Work/Alpha/two", "@/Work/Z/three", "x/y"]
+        .iter().map(|name| {
+            let mut w = base.clone();
+            w.worktree = None;
+            w.custom_label = true;
+            w.label = name.to_string();
+            w
+        }).collect();
+    let collapsed = HashSet::from(["folder:Work/Z".to_owned()]);
+    let rows = grouped_entries(&s, &collapsed, true);
+    assert_eq!(rows.iter().filter(|e| e.folder_end > 0).count(), 3);
+    assert_eq!(workspace_entries(&s, &collapsed).iter().map(|e| e.index).collect::<Vec<_>>(), [3, 1]);
+    assert_eq!(workspace_entries(&s, &HashSet::new()).len(), 4);
+}
+
+pub(in crate::client::shell) fn grouped_entries(
+    snapshot: &ClientShellSnapshot,
+    collapsed_groups: &HashSet<String>,
+    headers: bool,
+) -> Vec<WorkspaceEntry> {
+    let mut has_folders = false;
     let mut members = HashMap::<&str, Vec<usize>>::new();
     for (index, workspace) in snapshot.workspaces.iter().enumerate() {
+        has_folders |= workspace.custom_label && workspace.label.starts_with("@/");
         if let Some(worktree) = &workspace.worktree {
             members.entry(&worktree.key).or_default().push(index);
         }
@@ -491,6 +599,9 @@ pub(crate) fn workspace_entries(
             .filter(|worktree| grouped.contains(worktree.key.as_str()))
         else {
             entries.push(WorkspaceEntry {
+                folder_end: 0,
+                folder_root: 0,
+                depth: 0,
                 index,
                 indented: false,
                 last_child: false,
@@ -510,6 +621,9 @@ pub(crate) fn workspace_entries(
                 .is_some_and(|worktree| !worktree.is_linked_worktree)
         }) {
             entries.push(WorkspaceEntry {
+                folder_end: 0,
+                folder_root: 0,
+                depth: 0,
                 index: parent,
                 indented: false,
                 last_child: false,
@@ -525,6 +639,9 @@ pub(crate) fn workspace_entries(
                         .is_some_and(|worktree| worktree.is_linked_worktree)
             }) {
                 entries.push(WorkspaceEntry {
+                    folder_end: 0,
+                    folder_root: 0,
+                    depth: 0,
                     index: active,
                     indented: true,
                     last_child: true,
@@ -544,13 +661,16 @@ pub(crate) fn workspace_entries(
             .collect::<Vec<_>>();
         for (child_index, child) in children.iter().enumerate() {
             entries.push(WorkspaceEntry {
+                folder_end: 0,
+                folder_root: 0,
+                depth: 0,
                 index: *child,
                 indented: true,
                 last_child: child_index + 1 == children.len(),
             });
         }
     }
-    entries
+    if has_folders { arrange_folders(snapshot, entries, collapsed_groups, headers) } else { entries }
 }
 
 fn parent_group_key(snapshot: &ClientShellSnapshot, index: usize) -> Option<String> {
@@ -666,7 +786,9 @@ pub(in crate::client::shell) fn workspace_rows(
     indented: bool,
     config: &SpacesSidebarConfig,
 ) -> Vec<Vec<crate::ui::ResolvedToken>> {
-    let label = if indented && !workspace.custom_label {
+    let label = if folder_path(workspace).is_some() {
+        workspace.label.rsplit('/').next().unwrap_or(&workspace.label)
+    } else if indented && !workspace.custom_label {
         workspace
             .branch
             .as_deref()
@@ -708,6 +830,7 @@ pub(in crate::client::shell) fn render_workspace_rows(
             break;
         }
         let mut x = area.x;
+        x = x.saturating_add((entry.depth * 2).min(area.width.saturating_sub(6)));
         if entry.indented {
             let prefix = if row_index == 0 {
                 if entry.last_child {

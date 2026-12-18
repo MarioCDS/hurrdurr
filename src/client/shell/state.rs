@@ -84,6 +84,7 @@ pub(super) enum ClientMobileTarget {
 
 #[derive(Default)]
 pub(super) struct ShellHitMap {
+    pub(super) folders: Vec<(Rect, ClientEndpointId, String)>,
     pub(super) machines: Vec<MachineHit>,
     pub(super) workspaces: Vec<WorkspaceHit>,
     pub(super) workspace_body: Rect,
@@ -988,6 +989,9 @@ pub(super) fn release_notes_state(
 
 #[derive(Clone, Copy)]
 pub(super) struct WorkspaceEntry {
+    pub(super) folder_end: usize,
+    pub(super) folder_root: usize,
+    pub(super) depth: u16,
     pub(super) index: usize,
     pub(super) indented: bool,
     pub(super) last_child: bool,
