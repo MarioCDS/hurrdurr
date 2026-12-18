@@ -7,6 +7,7 @@ use crate::protocol::{ClientShellAgent, ClientShellSnapshot, PaneSurfaceFrame};
 pub(super) struct EndpointAgentPresentation {
     boot_id: Option<String>,
     acknowledged: HashMap<String, u64>,
+    manual: HashMap<String, u64>,
     completed: HashMap<String, u64>,
     working: HashSet<String>,
     pending_completions: Option<(
@@ -48,6 +49,7 @@ impl EndpointAgentPresentation {
         if self.boot_id.as_deref() != Some(snapshot.boot_id.as_str()) {
             self.boot_id = Some(snapshot.boot_id.clone());
             self.acknowledged.clear();
+            self.manual.clear();
             self.completed.clear();
             self.working.clear();
             self.acknowledged.extend(
@@ -68,6 +70,9 @@ impl EndpointAgentPresentation {
             .retain(|pane_id, _| pane_ids.contains(pane_id.as_str()));
         self.working
             .retain(|pane_id| pane_ids.contains(pane_id.as_str()));
+        self.manual.retain(|id, seq| snapshot.agents.iter().any(|a|
+            a.pane_id == *id && a.state_change_seq == *seq
+                && matches!(a.agent_status, AgentStatus::Idle | AgentStatus::Done)));
         let completions = self
             .pending_completions
             .take()
@@ -153,7 +158,30 @@ impl EndpointAgentPresentation {
         changed
     }
 
+    // Manual reminders survive passive surface updates, but expire on new work.
+    pub(super) fn toggle_unread(&mut self, snapshot: &mut ClientShellSnapshot, id: &str) -> bool {
+        let Some(agent) = snapshot.agents.iter_mut().find(|a| a.pane_id == id) else {
+            return false;
+        };
+        match agent.agent_status {
+            AgentStatus::Done => {
+                self.manual.remove(id);
+                self.acknowledged.insert(id.to_owned(), agent.state_change_seq);
+            }
+            AgentStatus::Idle => {
+                self.manual.insert(id.to_owned(), agent.state_change_seq);
+            }
+            _ => return false,
+        }
+        agent.agent_status = self.projected_status(agent);
+        project_aggregate_status(snapshot);
+        true
+    }
+
     pub(super) fn seen(&self, agent: &ClientShellAgent) -> bool {
+        if self.manual.get(&agent.pane_id) == Some(&agent.state_change_seq) {
+            return false;
+        }
         self.completed.get(&agent.pane_id).is_none_or(|completion| {
             self.acknowledged
                 .get(&agent.pane_id)
@@ -232,6 +260,21 @@ mod tests {
         snapshot.revision = revision;
         snapshot.agents = vec![agent(status, sequence)];
         snapshot
+    }
+
+    #[test]
+    fn hurrdurr_mark_unread_survives_frames_and_expires_on_work() {
+        let mut p = EndpointAgentPresentation::default();
+        let mut s = snapshot(AgentStatus::Idle, 4, 1);
+        p.project_snapshot(&mut s);
+        assert!(p.toggle_unread(&mut s, "agent-pane"));
+        p.project_snapshot(&mut s);
+        assert_eq!(s.agents[0].agent_status, AgentStatus::Done);
+        assert!(p.toggle_unread(&mut s, "agent-pane"));
+        assert_eq!(s.agents[0].agent_status, AgentStatus::Idle);
+        p.toggle_unread(&mut s, "agent-pane");
+        p.project_snapshot(&mut snapshot(AgentStatus::Working, 5, 2));
+        assert!(p.manual.is_empty());
     }
 
     fn surface(revision: u64) -> PaneSurfaceFrame {

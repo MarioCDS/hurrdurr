@@ -24,7 +24,7 @@ pub(crate) fn render_tab_bar(
     let desired_widths = tabs
         .iter()
         .map(|tab| {
-            let label = tab_label(tab);
+            let label = tab_label(tab, config.show_tab_numbers);
             display_width(&label).saturating_add(4).max(MIN_TAB_WIDTH)
         })
         .collect::<Vec<_>>();
@@ -92,7 +92,7 @@ pub(crate) fn render_tab_bar(
     let mut first_visible = None;
     let mut last_visible = None;
     for (index, tab) in tabs.iter().enumerate().skip(*tab_scroll) {
-        let name = tab_label(tab);
+        let name = tab_label(tab, config.show_tab_numbers);
         let desired = desired_widths[index];
         let remaining = tab_right.saturating_sub(x);
         let width = desired.min(remaining);
@@ -371,7 +371,11 @@ fn max_tab_scroll(widths: &[u16], available: u16) -> usize {
     start
 }
 
-fn tab_label(tab: &ClientShellTab) -> String {
+fn tab_label(tab: &ClientShellTab, numbered: bool) -> String {
+    if numbered && tab.custom_label {
+        let zoom = if tab.zoomed { " Z" } else { "" };
+        return format!("{}: {}{zoom}", tab.number, tab.label);
+    }
     if tab.zoomed {
         format!("{} Z", tab.label)
     } else {
@@ -382,6 +386,17 @@ fn tab_label(tab: &ClientShellTab) -> String {
 #[cfg(test)]
 mod tests {
     use super::max_tab_scroll;
+
+    #[test]
+    fn hurrdurr_numbered_titles_keep_zoom() {
+        let mut tab = crate::client::shell::tests::snapshot().tabs.remove(0);
+        tab.label = "Build".into();
+        tab.custom_label = true;
+        tab.number = 3;
+        tab.zoomed = true;
+        assert_eq!(super::tab_label(&tab, false), "Build Z");
+        assert_eq!(super::tab_label(&tab, true), "3: Build Z");
+    }
 
     #[test]
     fn trailing_scroll_limit_accounts_for_full_widths_and_separators() {

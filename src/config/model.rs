@@ -937,6 +937,7 @@ impl<'de> Deserialize<'de> for PaneBordersConfig {
 #[derive(Debug, Deserialize)]
 #[serde(default)]
 pub struct UiConfig {
+    pub show_tab_numbers: bool,
     pub sidebar_width: u16,
     /// Minimum sidebar width (columns) when expanded. Default: 18.
     pub sidebar_min_width: u16,
@@ -1198,6 +1199,7 @@ impl Default for WorktreesConfig {
 impl Default for UiConfig {
     fn default() -> Self {
         Self {
+            show_tab_numbers: false,
             sidebar_width: 26,
             sidebar_min_width: 18,
             sidebar_max_width: 36,

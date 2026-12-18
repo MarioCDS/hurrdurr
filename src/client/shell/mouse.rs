@@ -1835,6 +1835,25 @@ impl ClientShellState {
                 if !self.config.mouse_capture {
                     return;
                 }
+                let agent_hit = self.hits.endpoint_agents.iter()
+                    .find(|(rect, _, _)| super::contains(*rect, point))
+                    .map(|(_, ep, id)| (ep.clone(), id.clone()))
+                    .or_else(|| self.hits.agents.iter()
+                        .find(|(rect, _)| super::contains(*rect, point))
+                        .map(|(_, id)| (self.active_endpoint_id.clone(), id.clone())));
+                if let Some((ep, id)) = agent_hit {
+                    if let Some(endpoint) = self.endpoints.iter_mut().find(|e| e.endpoint_id == ep) {
+                        if let Some(snapshot) = endpoint.snapshot.as_deref_mut() {
+                            if endpoint.agent_presentation.toggle_unread(snapshot, &id) {
+                                if ep == self.active_endpoint_id {
+                                    self.snapshot = endpoint.snapshot.clone();
+                                }
+                                outcome.repaint = true;
+                            }
+                        }
+                    }
+                    return;
+                }
                 let workspace_id = (!self.sidebar_collapsed)
                     .then(|| self.active_endpoint_workspace_at(point))
                     .flatten();
