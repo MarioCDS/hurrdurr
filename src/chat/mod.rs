@@ -1,4 +1,5 @@
 mod agent;
+mod handoff;
 mod usage;
 
 use std::io::{self, Write};
@@ -8,6 +9,8 @@ use crate::config::Config;
 #[serde(default)]
 pub(crate) struct Context {
     pub enabled: bool,
+    auto_handoff: bool,
+    review_summary: bool,
     warn_percent: u8,
     handoff_percent: u8,
     critical_percent: u8,
@@ -19,6 +22,8 @@ impl Default for Context {
     fn default() -> Self {
         Self {
             enabled: false,
+            auto_handoff: false,
+            review_summary: true,
             warn_percent: 70,
             handoff_percent: 85,
             critical_percent: 95,
@@ -29,12 +34,14 @@ impl Default for Context {
 }
 
 pub(crate) const OPTIONS: &[(&str, &str, &str)] = &[
-    ("context", "enabled", "Context warnings"),
+    ("context", "enabled", "Context warnings and handoff"),
+    ("context", "auto_handoff", "  Auto handoff after a completed turn"),
+    ("context", "review_summary", "  Review summary before opening a tab"),
 ];
 pub(crate) type Switches = [bool; OPTIONS.len()];
 
 pub(crate) fn switches(c: &Config) -> Switches {
-    [c.context.enabled]
+    [c.context.enabled, c.context.auto_handoff, c.context.review_summary]
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -74,16 +81,22 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
         Some("claude") => Provider::Claude,
         other => {
             println!("hurrdurr chat codex|claude [--resume UUID]");
-            println!("Configure under Settings > chat. Use /context or /exit.");
+            println!("Configure under Settings > chat. Use /context, /handoff or /exit.");
             return Ok(if matches!(other, None | Some("--help" | "-h" | "help")) { 0 } else { 2 });
         }
     };
+    let mut pending = None;
     let mut session = match &args[1..] {
         [] => None,
+        [flag] if flag == "--receive" => {
+            pending = Some(handoff::receive()?);
+            println!("Fresh chat. Notes will accompany your first request. /notes to view or /discard to clear.");
+            None
+        }
         [flag, id] if flag == "--resume" && valid_id(id) => Some(id.clone()),
         _ => return Err(io::Error::other("expected --resume UUID")),
     };
-    println!("HurrDurr / {}    /context    /exit", provider.name());
+    println!("HurrDurr / {}    /context    /handoff    /exit", provider.name());
     let mut monitor = usage::Monitor::default();
     while let Some(line) = input("> ")? {
         let config = Config::load().config;
@@ -101,23 +114,44 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
                 monitor.status(ctx.enabled);
                 continue;
             }
+            "/handoff" => {
+                if let Err(e) = handoff::start(provider, session.as_deref(), ctx, false) {
+                    eprintln!("Handoff stopped. {e}");
+                }
+                continue;
+            }
+            "/notes" => {
+                println!("{}", pending.as_deref().unwrap_or("No pending notes."));
+                continue;
+            }
+            "/discard" => {
+                pending = None;
+                continue;
+            }
             cmd if cmd.starts_with('/') => {
-                println!("/context    /exit");
+                println!("/context    /handoff    /notes    /discard    /exit");
                 continue;
             }
             _ => {}
         }
-        let reply = match agent::turn(provider, session.as_deref(), &line, ctx) {
+        let prompt = handoff::prompt(pending.as_deref(), &line);
+        let reply = match agent::turn(provider, session.as_deref(), &prompt, ctx) {
             Ok(reply) => reply,
             Err(error) => {
                 eprintln!("{}: {error}", provider.name());
                 continue;
             }
         };
+        pending = None;
         println!("{}", reply.text);
         session = Some(reply.id);
         if ctx.enabled {
-            monitor.observe(reply.usage, ctx);
+            let level = monitor.observe(reply.usage, ctx);
+            if level >= 2 {
+                if let Err(e) = handoff::start(provider, session.as_deref(), ctx, ctx.auto_handoff) {
+                    eprintln!("Handoff stopped. {e}");
+                }
+            }
         }
     }
     Ok(0)

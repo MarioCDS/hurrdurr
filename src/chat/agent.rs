@@ -20,7 +20,7 @@ struct Stream {
 }
 
 // Agent output is untrusted terminal text, including in review prompts.
-fn plain(s: &str) -> String {
+pub(super) fn plain(s: &str) -> String {
     s.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect()
 }
 
@@ -75,6 +75,7 @@ pub(super) fn turn(
     ctx: &Context,
 ) -> io::Result<Reply> {
     let mut cmd = Command::new(provider.name());
+    cmd.env_remove("HURRDURR_HANDOFF").env_remove("HURRDURR_CHAT");
     match provider {
         Provider::Codex => {
             cmd.arg("exec");

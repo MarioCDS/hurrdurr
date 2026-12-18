@@ -70,6 +70,10 @@ impl App {
         let scrollback_limit_bytes = self.state.pane_scrollback_limit_bytes;
         let host_terminal_theme = self.state.host_terminal_theme;
         let host_terminal_appearance = self.state.host_terminal_appearance;
+        // Only a fixed HurrDurr subcommand can be selected here, never arbitrary argv.
+        let chat = env.get("HURRDURR_CHAT").filter(|provider| {
+            env.contains_key("HURRDURR_HANDOFF") && matches!(provider.as_str(), "codex" | "claude")
+        }).cloned();
         let extra_env = match super::env::normalize_launch_env(env) {
             Ok(env) => env,
             Err((code, message)) => return encode_error(id, &code, message),
@@ -80,6 +84,17 @@ impl App {
             .get_mut(ws_idx)
             .ok_or_else(|| std::io::Error::other("workspace disappeared"))
             .and_then(|ws| {
+                if let Some(provider) = chat {
+                    let exe = crate::platform::launch_executable()?;
+                    let argv = [
+                        exe.to_string_lossy().into_owned(), "chat".into(), provider,
+                        "--receive".into(),
+                    ];
+                    return ws.create_tab_argv_command(
+                        rows, cols, cwd, &argv, extra_env, scrollback_limit_bytes,
+                        host_terminal_theme, host_terminal_appearance,
+                    );
+                }
                 ws.create_tab(
                     rows,
                     cols,
