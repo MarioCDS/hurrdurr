@@ -67,7 +67,7 @@ pub(super) fn start(
     ) {
         return Ok(());
     }
-    let reply = agent::turn(provider, Some(id), SUMMARY, &Context::default())?;
+    let reply = agent::turn(provider, Some(id), SUMMARY, &Context::default(), &Default::default())?;
     let text = if ctx.review_summary {
         let Some(text) = review(reply.text)? else { return Ok(()) };
         text

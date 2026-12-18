@@ -1,10 +1,34 @@
-use super::input;
+use super::{input, Provider};
 use std::io;
 
-#[derive(Default, Debug, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize)]
 #[serde(default)]
 pub(crate) struct Advisor {
     pub enabled: bool,
+    pub suggest_downgrade: bool,
+    pub suggest_upgrade: bool,
+    minimum_confidence: f64,
+    classifier: Option<String>,
+    codex_simple_model: Option<String>,
+    codex_complex_model: Option<String>,
+    claude_simple_model: Option<String>,
+    claude_complex_model: Option<String>,
+}
+
+impl Default for Advisor {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            suggest_downgrade: true,
+            suggest_upgrade: true,
+            minimum_confidence: 0.85,
+            classifier: None,
+            codex_simple_model: None,
+            codex_complex_model: None,
+            claude_simple_model: None,
+            claude_complex_model: None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -73,22 +97,133 @@ pub(super) fn classify(line: &str) -> Option<Hint> {
     Some(Hint { task: Task::Complex, reason })
 }
 
-pub(super) fn preview(line: &str) {
-    if let Some(hint) = classify(line) {
-        println!("{} ({})", hint.task.label(), hint.reason);
-    } else {
-        println!("No clear signal. Keep your current settings.");
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Profile {
+    model: Option<String>,
+    effort: Option<&'static str>,
+}
+
+impl Profile {
+    fn display(&self) -> String {
+        format!("{} / {} effort", self.model.as_deref().unwrap_or("provider model"),
+            self.effort.unwrap_or("provider"))
+    }
+
+    pub fn apply(&self, cmd: &mut std::process::Command, provider: Provider) {
+        if let Some(model) = &self.model {
+            cmd.args(["--model", model]);
+        }
+        if let Some(effort) = self.effort {
+            match provider {
+                Provider::Codex => {
+                    cmd.arg("-c").arg(format!("model_reasoning_effort=\"{effort}\""));
+                }
+                Provider::Claude => { cmd.args(["--effort", effort]); }
+            }
+        }
     }
 }
 
-pub(super) fn confirm(line: &str, advisor: &Advisor) -> io::Result<bool> {
-    if advisor.enabled {
-        if let Some(hint) = classify(line) {
-            println!("{} ({})", hint.task.label(), hint.reason);
-            return Ok(matches!(input("Send [Enter] or cancel [c] > ")?.as_deref(), Some("" | "y")));
+impl Advisor {
+    fn recommendation(&self, hint: &Hint, provider: Provider) -> Option<Profile> {
+        if !(0.0..=1.0).contains(&self.minimum_confidence)
+            || hint.confidence() < self.minimum_confidence || self.classifier.as_deref().unwrap_or("local") != "local"
+        {
+            return None;
+        }
+        let (model, effort) = match hint.task {
+            Task::Simple if self.suggest_downgrade => (
+                if provider == Provider::Codex { &self.codex_simple_model } else { &self.claude_simple_model },
+                "low"
+            ),
+            Task::Complex if self.suggest_upgrade => (
+                if provider == Provider::Codex { &self.codex_complex_model } else { &self.claude_complex_model },
+                "high"
+            ),
+            _ => return None,
+        };
+        if let Some(name) = model {
+            if name.is_empty() || name.starts_with('-') || name.len() > 128 ||
+                !name.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_.:/[]".contains(&c)) {
+                return None;
+            }
+        }
+        Some(Profile { model: model.clone(), effort: Some(effort) })
+    }
+}
+
+impl Hint {
+    // Relative policy weights, not statistically calibrated probabilities.
+    fn confidence(&self) -> f64 {
+        match self.task {
+            Task::Simple => 0.90,
+            Task::Complex => 0.95,
         }
     }
-    Ok(true)
+
+    fn show(&self, next: &Profile) {
+        println!("{} ({})", self.task.label(), self.reason);
+        let tier = match self.task { Task::Simple => "smaller", Task::Complex => "stronger" };
+        if next.model.is_none() {
+            println!("Consider a {tier} model. No model ID configured, so only effort will change.");
+        }
+        println!("Suggested  {}", next.display());
+    }
+}
+
+pub(super) fn preview(line: &str, advisor: &Advisor, provider: Provider) {
+    if let Some(hint) = classify(line) {
+        if let Some(next) = advisor.recommendation(&hint, provider) {
+            hint.show(&next);
+            return;
+        }
+    }
+    println!("No recommendation. Keep your current settings.");
+}
+
+pub(super) fn choose(
+    line: &str,
+    advisor: &Advisor,
+    provider: Provider,
+    current: &Profile,
+) -> io::Result<Option<Profile>> {
+    let keep = Some(current.clone());
+    if !advisor.enabled {
+        return Ok(Some(Profile::default()));
+    }
+    let Some(hint) = classify(line) else { return Ok(keep) };
+    let Some(next) = advisor.recommendation(&hint, provider) else { return Ok(keep) };
+    if *current == next { return Ok(keep); }
+    println!("Current    {}", current.display());
+    hint.show(&next);
+    let response = input("Switch and send [s], send anyway [Enter], cancel [c] > ")?;
+    Ok(match response.as_deref() {
+        Some("s" | "S") => Some(next),
+        Some("" | "y") => keep,
+        _ => None,
+    })
+}
+
+#[test]
+fn hurrdurr_recommendations_respect_policy_and_provider_flags() {
+    let mut config = Advisor::default();
+    let simple = classify("correct this typo").unwrap();
+    let complex = classify("audit authentication").unwrap();
+    config.suggest_upgrade = false;
+    assert!(config.recommendation(&complex, Provider::Claude).is_none());
+    config.codex_simple_model = Some("mini-test".into());
+    let mut cmd = std::process::Command::new("unused");
+    config.recommendation(&simple, Provider::Codex).unwrap().apply(&mut cmd, Provider::Codex);
+    assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["--model", "mini-test", "-c", "model_reasoning_effort=\"low\""]);
+    config.suggest_upgrade = true;
+    let mut cmd = std::process::Command::new("unused");
+    config.recommendation(&complex, Provider::Claude).unwrap().apply(&mut cmd, Provider::Claude);
+    assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["--effort", "high"]);
+    config.minimum_confidence = 1.0;
+    assert!(config.recommendation(&simple, Provider::Codex).is_none());
+    config.minimum_confidence = 0.5;
+    config.codex_simple_model = Some("--no".into());
+    assert!(config.recommendation(&simple, Provider::Codex).is_none());
 }
 
 #[test]

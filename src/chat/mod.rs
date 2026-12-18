@@ -39,12 +39,17 @@ pub(crate) const OPTIONS: &[(&str, &str, &str)] = &[
     ("context", "enabled", "Context warnings and handoff"),
     ("context", "auto_handoff", "  Auto handoff after a completed turn"),
     ("context", "review_summary", "  Review summary before opening a tab"),
-    ("model_advisor", "enabled", "Task complexity hints"),
+    ("model_advisor", "enabled", "Model and effort recommendations"),
+    ("model_advisor", "suggest_downgrade", "  Suggest lower effort for simple tasks"),
+    ("model_advisor", "suggest_upgrade", "  Suggest higher effort for complex tasks"),
 ];
 pub(crate) type Switches = [bool; OPTIONS.len()];
 
 pub(crate) fn switches(c: &Config) -> Switches {
-    [c.context.enabled, c.context.auto_handoff, c.context.review_summary, c.model_advisor.enabled]
+    [
+        c.context.enabled, c.context.auto_handoff, c.context.review_summary,
+        c.model_advisor.enabled, c.model_advisor.suggest_downgrade, c.model_advisor.suggest_upgrade,
+    ]
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -81,7 +86,7 @@ fn valid_id(id: &str) -> bool {
 pub(crate) fn run(args: &[String]) -> io::Result<i32> {
     let provider = match args.first().map(String::as_str) {
         Some("advise") => {
-            advisor::preview(&args[1..].join(" "));
+            advisor::preview(&args[1..].join(" "), &Config::load().config.model_advisor, Provider::Codex);
             return Ok(0);
         }
         Some("codex") => Provider::Codex,
@@ -93,6 +98,7 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
             return Ok(if matches!(other, None | Some("--help" | "-h" | "help")) { 0 } else { 2 });
         }
     };
+    let mut profile = advisor::Profile::default();
     let mut pending = None;
     let mut session = match &args[1..] {
         [] => None,
@@ -123,7 +129,7 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
                 continue;
             }
             cmd if cmd.starts_with("/check ") => {
-                advisor::preview(&cmd[7..]);
+                advisor::preview(&cmd[7..], &config.model_advisor, provider);
                 continue;
             }
             "/handoff" => {
@@ -146,17 +152,18 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
             }
             _ => {}
         }
-        if !advisor::confirm(&line, &config.model_advisor)? {
+        let Some(next) = advisor::choose(&line, &config.model_advisor, provider, &profile)? else {
             continue;
-        }
+        };
         let prompt = handoff::prompt(pending.as_deref(), &line);
-        let reply = match agent::turn(provider, session.as_deref(), &prompt, ctx) {
+        let reply = match agent::turn(provider, session.as_deref(), &prompt, ctx, &next) {
             Ok(reply) => reply,
             Err(error) => {
                 eprintln!("{}: {error}", provider.name());
                 continue;
             }
         };
+        profile = next;
         pending = None;
         println!("{}", reply.text);
         session = Some(reply.id);

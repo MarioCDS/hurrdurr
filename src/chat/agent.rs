@@ -73,6 +73,7 @@ pub(super) fn turn(
     session: Option<&str>,
     prompt: &str,
     ctx: &Context,
+    profile: &super::advisor::Profile,
 ) -> io::Result<Reply> {
     let mut cmd = Command::new(provider.name());
     cmd.env_remove("HURRDURR_HANDOFF").env_remove("HURRDURR_CHAT");
@@ -82,9 +83,11 @@ pub(super) fn turn(
             if let Some(id) = session {
                 cmd.args(["resume", id]);
             }
+            profile.apply(&mut cmd, provider);
             cmd.args(["--json", "--skip-git-repo-check", "-"]);
         }
         Provider::Claude => {
+            profile.apply(&mut cmd, provider);
             cmd.args(["-p", "--verbose", "--output-format", "stream-json"]);
             if let Some(id) = session {
                 cmd.args(["--resume", id]);
