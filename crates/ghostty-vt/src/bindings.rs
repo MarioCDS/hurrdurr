@@ -4016,6 +4016,10 @@ pub type GhosttyRenderStateRowCellsData = ::std::os::raw::c_int;
 unsafe extern "C" {
     #[doc = " Move a render-state row cells iterator to the next cell.\n\n Returns true if the iterator moved successfully and cell data is\n available to read at the new position.\n\n @param cells The row cells handle to advance (may be NULL)\n @return true if advanced to the next cell, false if `cells` is\n         NULL or if the iterator has reached the end\n\n @ingroup render"]
     pub fn ghostty_render_state_row_cells_next(cells: GhosttyRenderStateRowCells) -> bool;
+    pub fn ghostty_grid_ref_row_ascii(
+        grid_ref: *const GhosttyGridRef,
+        out: *mut GhosttyBuffer,
+    ) -> bool;
     pub fn ghostty_render_state_row_cells_ascii(
         cells: GhosttyRenderStateRowCells,
         out: *mut GhosttyBuffer,

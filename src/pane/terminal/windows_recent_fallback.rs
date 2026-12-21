@@ -83,11 +83,30 @@ pub(super) fn update(core: &mut GhosttyPaneCore) {
 
 pub(super) fn update_after_write(core: &mut GhosttyPaneCore) {
     let scrollbar = core.terminal.scrollbar().ok();
-    let old_total = core.recent_fallback.last_scrollbar.map(|old| old.0);
+    let previous = core.recent_fallback.last_scrollbar;
+    let old_total = previous.map(|old| old.0);
     if primary_screen_active(core)
         && core.terminal.max_scrollback() > 0
         && scrollbar.is_some_and(|metrics| {
-            at_bottom(metrics) && old_total.unwrap_or(metrics.len) == metrics.total
+            if !at_bottom(metrics) {
+                return false;
+            }
+            if old_total.unwrap_or(metrics.len) == metrics.total {
+                return true;
+            }
+
+            // After the first scroll, the tracked bottom row and native
+            // scrollback cover a short run of appends. Recover them together
+            // on demand or at the next checkpoint. Never batch shrinking,
+            // tiny or disabled histories, invalidated caches or resizes.
+            previous.is_some_and(|(total, len)| {
+                core.recent_fallback.usable
+                    && len == metrics.len
+                    && total > len
+                    && metrics.total > total
+                    && metrics.total - total < len.clamp(1, 64)
+                    && core.terminal.max_scrollback() >= 1_048_576
+            })
         })
     {
         // With no history yet the primary screen already holds every row.
@@ -165,7 +184,7 @@ fn unwrapped_text(core: &GhosttyPaneCore, lines: usize) -> TerminalReadSnapshot 
     }
 }
 
-fn at_bottom(scrollbar: crate::ghostty::TerminalScrollbar) -> bool {
+pub(super) fn at_bottom(scrollbar: crate::ghostty::TerminalScrollbar) -> bool {
     scrollbar.offset.saturating_add(scrollbar.len) >= scrollbar.total
 }
 
@@ -287,6 +306,56 @@ mod tests {
             recent_text(&core, 10, false).text,
             "start\nsecond\nthird\nfourth\n"
         );
+    }
+
+    #[test]
+    fn hurrdurr_batched_rows_recover_every_line_and_partial_tail() {
+        let (tx, _rx) = mpsc::channel(4);
+        let terminal = crate::ghostty::Terminal::new(40, 8, 10_000_000).unwrap();
+        let pane = GhosttyPaneTerminal::new(terminal, tx.clone()).unwrap();
+        let id = PaneId::from_raw(1);
+        let mut expected = String::new();
+        for n in 0..100 {
+            let text = format!("line-{n:03}");
+            expected.push_str(&format!("{text}\n"));
+            let prefix = if n == 0 { "" } else { "\r\n" };
+            pane.process_pty_bytes(id, 0, format!("{prefix}{text}").as_bytes(), &tx);
+        }
+        let mut core = pane.core.lock().unwrap();
+        assert!(core.recent_fallback.needs_refresh);
+        refresh_if_needed(&mut core);
+        assert_eq!(recent_text(&core, 100, false).text, expected);
+        drop(core);
+        pane.process_pty_bytes(id, 0, b"\rdone-099", &tx);
+        let mut core = pane.core.lock().unwrap();
+        refresh_if_needed(&mut core);
+        assert_eq!(recent_text(&core, 2, false).text, "line-098\ndone-099\n");
+    }
+
+    #[test]
+    fn hurrdurr_grid_rows_and_cursor_match_native_rendering() {
+        let (tx, _rx) = mpsc::channel(4);
+        let terminal = crate::ghostty::Terminal::new(40, 4, 10_000_000).unwrap();
+        let pane = GhosttyPaneTerminal::new(terminal, tx.clone()).unwrap();
+        let id = PaneId::from_raw(1);
+        let text = "a  \x1b[31mred\x1b[0m \r\nwide \u{754c}\r\naccent e\u{301}";
+        pane.process_pty_bytes(id, 0, text.as_bytes(), &tx);
+        {
+            let core = pane.core.lock().unwrap();
+            let term = &core.terminal;
+            assert!(term.screen_row_ascii(0, &mut [0; 5]).is_none());
+            assert_eq!(term.screen_row_ascii(0, &mut [0; 40]).unwrap().trim_end(), "a  red");
+            assert!(term.screen_row_ascii(1, &mut [0; 40]).is_none());
+            assert!(term.screen_row_ascii(2, &mut [0; 40]).is_none());
+            assert_eq!(super::super::ghostty_screen_row(term, 1).unwrap(), "wide \u{754c}");
+            assert_eq!(super::super::ghostty_screen_row(term, 2).unwrap(), "accent e\u{301}");
+        }
+        for bytes in ["\r", "\x1b[?25l", "\x1b[?25h", "\r\nfour\r\nfive", "\x1b[5 q"] {
+            pane.process_pty_bytes(id, 0, bytes.as_bytes(), &tx);
+            let mut core = pane.core.lock().unwrap();
+            let actual = super::super::cursor_after_pty_write(&mut core);
+            assert_eq!(actual, super::super::current_cursor_state(&mut core));
+        }
     }
 
     #[test]

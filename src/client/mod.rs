@@ -57,6 +57,7 @@ use transport::*;
 
 #[cfg(test)]
 pub(crate) use shell::{ClientShellConfig, ClientShellState};
+pub(crate) use startup::run_local_client;
 pub use startup::{run_client, run_terminal_attach};
 pub use terminal_sessions::{run_terminal_session_control, run_terminal_session_observe};
 
@@ -176,6 +177,7 @@ fn run_client_with_mode(
     attach_request: Option<(String, bool)>,
     attach_escape: Option<AttachEscapeState>,
     log_message: &'static str,
+    after_spawn: bool,
 ) -> io::Result<()> {
     init_logging();
 
@@ -242,7 +244,12 @@ fn run_client_with_mode(
     };
     let federated = endpoint_catalog.has_enabled_ssh();
 
-    let initial_stream = match crate::ipc::connect_local_stream(&socket_path) {
+    let connection = if after_spawn {
+        crate::server::autodetect::connect_after_spawn(&socket_path)
+    } else {
+        crate::ipc::connect_local_stream(&socket_path)
+    };
+    let initial_stream = match connection {
         Ok(stream) => Some(stream),
         Err(error) if federated => {
             warn!(%error, "Local is unavailable; keeping saved machines available");

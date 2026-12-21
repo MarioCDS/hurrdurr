@@ -799,8 +799,11 @@ fn main() -> io::Result<()> {
         return Ok(());
     }
 
-    let loaded_config = config::Config::load();
-    exit_if_nested_disabled(&loaded_config.config);
+    // The thin client reads the config during attach. Only nested launches
+    // need to parse it here too, before they can start a daemon.
+    if std::env::var(HURRDURR_ENV_VAR).ok().as_deref() == Some(HURRDURR_ENV_VALUE) {
+        exit_if_nested_disabled(&config::Config::load().config);
+    }
 
     let saved_federation =
         client::endpoint::EndpointCatalog::load().is_ok_and(|catalog| catalog.has_enabled_ssh());

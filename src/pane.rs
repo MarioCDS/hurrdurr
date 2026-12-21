@@ -2589,6 +2589,7 @@ impl PaneRuntime {
             let compression_wake = compression.notifier();
             let rt = tokio::runtime::Handle::current();
             let delay_rt = rt.clone();
+            let redraw_timers = cursor::RedrawTimers::default();
             let on_read = Box::new(move |bytes: &[u8]| {
                 let _content_write_guard = match content_write_lock.lock() {
                     Ok(guard) => guard,
@@ -2609,13 +2610,20 @@ impl PaneRuntime {
                 if title_requested || render_requested {
                     render_notify.notify_one();
                 }
-                if let Some(delay) = result.render_delay {
+                if let Some((timer, mut deadline)) = result.render_delay.and_then(|delay| {
+                    redraw_timers.schedule(std::time::Instant::now(), delay)
+                }) {
                     let render_notify = render_notify.clone();
                     let render_dirty = render_dirty.clone();
                     delay_rt.spawn(async move {
-                        tokio::time::sleep(delay).await;
-                        if render_dirty.request_pty(pane_id) {
-                            render_notify.notify_one();
+                        loop {
+                            tokio::time::sleep_until(deadline.into()).await;
+                            let next = timer.after_wake(std::time::Instant::now());
+                            if render_dirty.request_pty(pane_id) {
+                                render_notify.notify_one();
+                            }
+                            let Some(next) = next else { break };
+                            deadline = next;
                         }
                     });
                 }
@@ -2792,6 +2800,7 @@ impl PaneRuntime {
             let reported_cwd = reported_cwd.clone();
             let compression_wake = compression.notifier();
             let rt = tokio::runtime::Handle::current();
+            let redraw_timers = cursor::RedrawTimers::default();
             let on_read = Box::new(move |bytes: &[u8]| {
                 let _content_write_guard = match content_write_lock.lock() {
                     Ok(guard) => guard,
@@ -2814,13 +2823,20 @@ impl PaneRuntime {
                 if title_requested || render_requested {
                     render_notify.notify_one();
                 }
-                if let Some(delay) = result.render_delay {
+                if let Some((timer, mut deadline)) = result.render_delay.and_then(|delay| {
+                    redraw_timers.schedule(std::time::Instant::now(), delay)
+                }) {
                     let render_notify = render_notify.clone();
                     let render_dirty = render_dirty.clone();
                     rt.spawn(async move {
-                        tokio::time::sleep(delay).await;
-                        if render_dirty.request_pty(pane_id) {
-                            render_notify.notify_one();
+                        loop {
+                            tokio::time::sleep_until(deadline.into()).await;
+                            let next = timer.after_wake(std::time::Instant::now());
+                            if render_dirty.request_pty(pane_id) {
+                                render_notify.notify_one();
+                            }
+                            let Some(next) = next else { break };
+                            deadline = next;
                         }
                     });
                 }

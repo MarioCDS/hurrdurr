@@ -1,0 +1,76 @@
+diff --git a/vendor/libghostty-vt/include/ghostty/vt/grid_ref.h b/vendor/libghostty-vt/include/ghostty/vt/grid_ref.h
+index c43791d..6522afa 100644
+--- a/vendor/libghostty-vt/include/ghostty/vt/grid_ref.h
++++ b/vendor/libghostty-vt/include/ghostty/vt/grid_ref.h
+@@ -8,6 +8,7 @@
+ #ifndef GHOSTTY_VT_GRID_REF_H
+ #define GHOSTTY_VT_GRID_REF_H
+
++#include <stdbool.h>
+ #include <stddef.h>
+ #include <stdint.h>
+ #include <ghostty/vt/types.h>
+@@ -111,6 +112,12 @@ typedef struct {
+   uint16_t y;
+ } GhosttyGridRef;
+
++/** Copy all narrow ASCII cells including blanks for a live grid reference.
++ * Discard the buffer on false (unsupported cells or insufficient capacity).
++ * Neither argument is retained.
++ */
++GHOSTTY_API bool ghostty_grid_ref_row_ascii(const GhosttyGridRef *ref, GhosttyBuffer *out);
++
+ /**
+  * Get the cell from a grid reference.
+  *
+diff --git a/vendor/libghostty-vt/src/lib_vt.zig b/vendor/libghostty-vt/src/lib_vt.zig
+index b9411f2..3b5c434 100644
+--- a/vendor/libghostty-vt/src/lib_vt.zig
++++ b/vendor/libghostty-vt/src/lib_vt.zig
+@@ -405,6 +405,7 @@ comptime {
+             @export(&c.kitty_graphics_placement_render_info, .{ .name = "ghostty_kitty_graphics_placement_render_info" });
+         }
+         if (features.grid_introspection) {
++            @export(&c.grid_ref_row_ascii, .{ .name = "ghostty_grid_ref_row_ascii" });
+             @export(&c.grid_ref_cell, .{ .name = "ghostty_grid_ref_cell" });
+             @export(&c.grid_ref_row, .{ .name = "ghostty_grid_ref_row" });
+             @export(&c.grid_ref_graphemes, .{ .name = "ghostty_grid_ref_graphemes" });
+diff --git a/vendor/libghostty-vt/src/terminal/c/grid_ref.zig b/vendor/libghostty-vt/src/terminal/c/grid_ref.zig
+index 20f49be..17f5d9f 100644
+--- a/vendor/libghostty-vt/src/terminal/c/grid_ref.zig
++++ b/vendor/libghostty-vt/src/terminal/c/grid_ref.zig
+@@ -58,6 +58,22 @@ pub fn grid_ref_row(
+     return .success;
+ }
+
++/// Copy the complete physical row. The cursor and reference are unchanged.
++pub fn grid_ref_row_ascii(ref: *const CGridRef, out: *lib.Buffer) callconv(lib.calling_conv) bool {
++    const pin = ref.toPin() orelse return false;
++    const dest = out.ptr orelse return false;
++    const cells = pin.cells(.all);
++    if (out.cap < cells.len) return false;
++    for (cells, 0..) |cell, x| {
++        if (cell.wide != .narrow or cell.hasGrapheme()) return false;
++        const cp = if (cell.hasText()) cell.codepoint() else ' ';
++        if (cp >= 0x80) return false;
++        dest[x] = @intCast(cp);
++    }
++    out.len = cells.len;
++    return true;
++}
++
+ pub fn grid_ref_graphemes(
+     ref: *const CGridRef,
+     out_buf: ?[*]u32,
+diff --git a/vendor/libghostty-vt/src/terminal/c/main.zig b/vendor/libghostty-vt/src/terminal/c/main.zig
+index 0272f7f..ef33045 100644
+--- a/vendor/libghostty-vt/src/terminal/c/main.zig
++++ b/vendor/libghostty-vt/src/terminal/c/main.zig
+@@ -251,6 +251,7 @@ pub const unicode_grapheme_width = unicode.grapheme_width;
+
+ pub const grid_ref_cell = grid_ref.grid_ref_cell;
+ pub const grid_ref_row = grid_ref.grid_ref_row;
++pub const grid_ref_row_ascii = grid_ref.grid_ref_row_ascii;
+ pub const grid_ref_graphemes = grid_ref.grid_ref_graphemes;
+ pub const grid_ref_hyperlink_uri = grid_ref.grid_ref_hyperlink_uri;
+ pub const grid_ref_style = grid_ref.grid_ref_style;

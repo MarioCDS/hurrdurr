@@ -405,6 +405,7 @@ comptime {
             @export(&c.kitty_graphics_placement_render_info, .{ .name = "ghostty_kitty_graphics_placement_render_info" });
         }
         if (features.grid_introspection) {
+            @export(&c.grid_ref_row_ascii, .{ .name = "ghostty_grid_ref_row_ascii" });
             @export(&c.grid_ref_cell, .{ .name = "ghostty_grid_ref_cell" });
             @export(&c.grid_ref_row, .{ .name = "ghostty_grid_ref_row" });
             @export(&c.grid_ref_graphemes, .{ .name = "ghostty_grid_ref_graphemes" });

@@ -103,13 +103,13 @@ fn read_server_status() -> io::Result<Option<crate::api::RuntimeStatus>> {
 }
 
 #[cfg(windows)]
-fn client_protocol_accepts_hello(socket_path: &Path) -> io::Result<bool> {
+fn try_client_stream(socket_path: &Path) -> io::Result<Option<crate::ipc::LocalStream>> {
     if !socket_path.exists() {
-        return Ok(false);
+        return Ok(None);
     }
 
-    let mut stream = match crate::ipc::connect_local_stream(socket_path) {
-        Ok(stream) => stream,
+    match crate::ipc::connect_local_stream(socket_path) {
+        Ok(stream) => Ok(Some(stream)),
         Err(err)
             if matches!(
                 err.kind(),
@@ -119,9 +119,16 @@ fn client_protocol_accepts_hello(socket_path: &Path) -> io::Result<bool> {
                     | io::ErrorKind::WouldBlock
             ) =>
         {
-            return Ok(false);
+            Ok(None)
         }
-        Err(err) => return Err(err),
+        Err(err) => Err(err),
+    }
+}
+
+#[cfg(windows)]
+fn client_protocol_accepts_hello(socket_path: &Path) -> io::Result<bool> {
+    let Some(mut stream) = try_client_stream(socket_path)? else {
+        return Ok(false);
     };
 
     let hello = crate::protocol::ClientMessage::TerminalHello {
@@ -260,20 +267,41 @@ fn build_server_daemon_command(exe: PathBuf) -> Command {
 /// or the timeout elapses. Returns an error if the server doesn't become
 /// ready within the timeout.
 pub fn wait_for_server_socket(socket_path: &Path, timeout: Duration) -> io::Result<()> {
+    poll_server_socket(socket_path, timeout, || {
+        #[cfg(windows)]
+        let ready = client_protocol_accepts_hello(socket_path)?;
+        #[cfg(not(windows))]
+        let ready = is_server_listening_at(socket_path)?;
+        Ok(ready.then_some(()))
+    })
+}
+
+/// On a fresh Windows launch use the first successful pipe for the real
+/// handshake. Standalone readiness probes retain their protocol check.
+pub(crate) fn connect_after_spawn(socket_path: &Path) -> io::Result<crate::ipc::LocalStream> {
+    #[cfg(windows)]
+    {
+        poll_server_socket(socket_path, SERVER_READY_TIMEOUT, || try_client_stream(socket_path))
+    }
+    #[cfg(not(windows))]
+    {
+        wait_for_server_socket(socket_path, SERVER_READY_TIMEOUT)?;
+        crate::ipc::connect_local_stream(socket_path)
+    }
+}
+
+fn poll_server_socket<T>(
+    socket_path: &Path,
+    timeout: Duration,
+    mut try_ready: impl FnMut() -> io::Result<Option<T>>,
+) -> io::Result<T> {
     let started = std::time::Instant::now();
     let deadline = started + timeout;
 
     while std::time::Instant::now() < deadline {
-        #[cfg(windows)]
-        if client_protocol_accepts_hello(socket_path)? {
-            info!(path = %socket_path.display(), "server client protocol ready");
-            return Ok(());
-        }
-
-        #[cfg(not(windows))]
-        if is_server_listening_at(socket_path)? {
+        if let Some(value) = try_ready()? {
             info!(path = %socket_path.display(), "server socket ready");
-            return Ok(());
+            return Ok(value);
         }
         // Fresh local pipes often appear between the first two 50 ms polls.
         // Keep slow starts on the ordinary cadence and stop polling after attach.
@@ -322,6 +350,7 @@ pub fn auto_detect_launch(saved_federation: bool) -> io::Result<()> {
     let socket_path = client_socket_path();
     info!(path = %socket_path.display(), "auto-detect launch starting");
 
+    let mut spawned = false;
     let startup = is_server_listening().and_then(|listening| {
         if listening {
             info!("server already running, attaching as client");
@@ -332,8 +361,9 @@ pub fn auto_detect_launch(saved_federation: bool) -> io::Result<()> {
             }
         } else {
             info!("no server running, spawning server daemon");
-            spawn_server_daemon()
-                .and_then(|_| wait_for_server_socket(&socket_path, SERVER_READY_TIMEOUT))
+            spawn_server_daemon()?;
+            spawned = true;
+            Ok(())
         }
     });
     if let Err(error) = startup {
@@ -343,8 +373,8 @@ pub fn auto_detect_launch(saved_federation: bool) -> io::Result<()> {
         tracing::warn!(%error, "Local startup failed; keeping saved machines available");
     }
 
-    // Now attach as a thin client.
-    crate::client::run_client()
+    // Prepare the client while the new server starts its first shell.
+    crate::client::run_local_client(spawned)
 }
 
 // ---------------------------------------------------------------------------

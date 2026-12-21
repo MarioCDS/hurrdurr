@@ -8,6 +8,7 @@
 #ifndef GHOSTTY_VT_GRID_REF_H
 #define GHOSTTY_VT_GRID_REF_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <ghostty/vt/types.h>
@@ -110,6 +111,12 @@ typedef struct {
   uint16_t x;
   uint16_t y;
 } GhosttyGridRef;
+
+/** Copy all narrow ASCII cells including blanks for a live grid reference.
+ * Discard the buffer on false (unsupported cells or insufficient capacity).
+ * Neither argument is retained.
+ */
+GHOSTTY_API bool ghostty_grid_ref_row_ascii(const GhosttyGridRef *ref, GhosttyBuffer *out);
 
 /**
  * Get the cell from a grid reference.

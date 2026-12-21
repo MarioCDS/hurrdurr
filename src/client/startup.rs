@@ -2,7 +2,11 @@ use super::*;
 
 /// Runs the thin client and enters the main event loop.
 pub fn run_client() -> io::Result<()> {
-    run_client_with_mode(None, None, "connecting to server")
+    run_local_client(false)
+}
+
+pub(crate) fn run_local_client(after_spawn: bool) -> io::Result<()> {
+    run_client_with_mode(None, None, "connecting to server", after_spawn)
 }
 
 #[cfg(unix)]
@@ -11,6 +15,7 @@ pub fn run_terminal_attach(terminal_id: String, takeover: bool) -> io::Result<()
         Some((terminal_id, takeover)),
         Some(AttachEscapeState::default()),
         "attaching to terminal",
+        false,
     )
 }
 

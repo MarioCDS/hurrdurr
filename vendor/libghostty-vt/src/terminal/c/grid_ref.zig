@@ -58,6 +58,22 @@ pub fn grid_ref_row(
     return .success;
 }
 
+/// Copy the complete physical row. The cursor and reference are unchanged.
+pub fn grid_ref_row_ascii(ref: *const CGridRef, out: *lib.Buffer) callconv(lib.calling_conv) bool {
+    const pin = ref.toPin() orelse return false;
+    const dest = out.ptr orelse return false;
+    const cells = pin.cells(.all);
+    if (out.cap < cells.len) return false;
+    for (cells, 0..) |cell, x| {
+        if (cell.wide != .narrow or cell.hasGrapheme()) return false;
+        const cp = if (cell.hasText()) cell.codepoint() else ' ';
+        if (cp >= 0x80) return false;
+        dest[x] = @intCast(cp);
+    }
+    out.len = cells.len;
+    return true;
+}
+
 pub fn grid_ref_graphemes(
     ref: *const CGridRef,
     out_buf: ?[*]u32,

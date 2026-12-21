@@ -1315,6 +1315,26 @@ impl Terminal {
         Ok(())
     }
 
+    /// Fast path for plain text reads. Preserve all columns and let the existing
+    /// grapheme walker handle wide, combining, non-ASCII and very long rows.
+    pub fn screen_row_ascii<'a>(&self, row: u32, scratch: &'a mut [u8]) -> Option<&'a str> {
+        let grid = self.grid_ref(ghostty_screen_point(0, row)).ok()?;
+        let mut buffer = ffi::GhosttyBuffer {
+            ptr: scratch.as_mut_ptr(),
+            cap: scratch.len(),
+            len: 0,
+        };
+        // SAFETY: the terminal is borrowed for this call and no updates occur
+        // between obtaining the grid reference and copying into scratch.
+        if unsafe { ffi::ghostty_grid_ref_row_ascii(&grid, &mut buffer) }
+            && buffer.len == usize::from(self.cols().ok()?)
+        {
+            std::str::from_utf8(scratch.get(..buffer.len)?).ok()
+        } else {
+            None
+        }
+    }
+
     pub fn screen_text_rows_range(
         &self,
         start_row: usize,
@@ -1751,6 +1771,14 @@ impl Terminal {
 
     pub fn rows(&self) -> Result<u16, Error> {
         self.get_u16(ffi::GhosttyTerminalData_GHOSTTY_TERMINAL_DATA_ROWS)
+    }
+
+    pub fn cursor_x(&self) -> Result<u16, Error> {
+        self.get_u16(ffi::GhosttyTerminalData_GHOSTTY_TERMINAL_DATA_CURSOR_X)
+    }
+
+    pub fn cursor_visible(&self) -> Result<bool, Error> {
+        self.get_bool(ffi::GhosttyTerminalData_GHOSTTY_TERMINAL_DATA_CURSOR_VISIBLE)
     }
 
     pub fn cursor_y(&self) -> Result<u16, Error> {

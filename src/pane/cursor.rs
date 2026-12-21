@@ -5,6 +5,65 @@ use super::terminal::TerminalCursorState;
 pub(crate) const CURSOR_POSITION_SETTLE: Duration = Duration::from_millis(20);
 const CURSOR_POSITION_MAX_HOLD: Duration = Duration::from_millis(100);
 
+// ConPTY can deliver one packet per line. Keep one sleeper per hold
+// duration, retaining both the first wake and the trailing edge. A short
+// cursor step must never wait behind a long redraw jump.
+#[derive(Default)]
+pub(super) struct RedrawTimers {
+    short: std::sync::Arc<RedrawDeadline>,
+    long: std::sync::Arc<RedrawDeadline>,
+}
+
+#[derive(Default)]
+pub(super) struct RedrawDeadline(std::sync::Mutex<Option<Instant>>);
+
+impl RedrawTimers {
+    pub(super) fn schedule(
+        &self,
+        now: Instant,
+        delay: Duration,
+    ) -> Option<(std::sync::Arc<RedrawDeadline>, Instant)> {
+        let slot = if delay <= CURSOR_POSITION_SETTLE {
+            &self.short
+        } else {
+            &self.long
+        };
+        let deadline = now + delay;
+        let mut pending = slot.0.lock().unwrap_or_else(|e| e.into_inner());
+        if pending.replace(deadline).is_some() {
+            return None;
+        }
+        Some((std::sync::Arc::clone(slot), deadline))
+    }
+}
+
+impl RedrawDeadline {
+    pub(super) fn after_wake(&self, now: Instant) -> Option<Instant> {
+        let mut pending = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if pending.is_some_and(|deadline| deadline <= now) {
+            *pending = None;
+        }
+        *pending
+    }
+}
+
+#[test]
+fn hurrdurr_redraw_burst_keeps_first_and_last_wake_per_hold() {
+    let timers = RedrawTimers::default();
+    let now = Instant::now();
+    let delay = CURSOR_POSITION_SETTLE;
+    let (slot, first) = timers.schedule(now, delay).unwrap();
+    let later = now + Duration::from_millis(5);
+    for _ in 0..1000 {
+        assert!(timers.schedule(later, delay).is_none());
+    }
+    assert!(timers.schedule(later, CURSOR_POSITION_MAX_HOLD).is_some());
+    assert_eq!(first, now + delay);
+    assert_eq!(slot.after_wake(first), Some(later + delay));
+    assert_eq!(slot.after_wake(later + delay), None);
+    assert!(timers.schedule(later + delay, delay).is_some());
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct DecscusrTracker {
     state: DecscusrParseState,

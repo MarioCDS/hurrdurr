@@ -102,7 +102,7 @@ jobs:
           cargo test --locked --bin hurrdurr --target x86_64-pc-windows-msvc -- --test-threads=1 detect::manifest::tests:: windows_foreground_observation windows_quiet_shell
           command_available_finds_windows_command_shims qodercli_availability integration_recommendations_mark_standalone
           pane_scrollback_controls recent_ansi_can_read_styled_scrollback resize_that_removes_scrollback
-          windows_recent_fallback::tests:: windows_process_tree process_pty_bytes client::shell:: hurrdurr_
+          windows_recent_fallback::tests:: windows_process_tree process_pty_bytes client::shell:: hurrdurr_ pane::cursor:: server::autodetect::windows_tests::
 
       - name: Verify native scrollback growth, compression and resizing
         run: cargo test --locked -p ghostty-vt --lib --target x86_64-pc-windows-msvc -- --test-threads=1 scrollback raw_resize_preserves_content grapheme wide_chars render_cells_preserve_issue_453
@@ -136,10 +136,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          git worktree add --detach "$env:RUNNER_TEMP/v050" 5541e3a19949bffface6495139c02289681a1b3f
+          git worktree add --detach "$env:RUNNER_TEMP/v111" c2e4e9bfbb5624b2a7089f937ec854d4fb0b8753
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:CARGO_TARGET_DIR = "$env:RUNNER_TEMP/scale-target"
-          foreach ($dir in @("$env:RUNNER_TEMP/v050", $env:GITHUB_WORKSPACE)) {
+          foreach ($dir in @("$env:RUNNER_TEMP/v111", $env:GITHUB_WORKSPACE)) {
             Push-Location $dir
             git rev-parse HEAD
             cargo test --release --locked --bins server::render_scale_benchmark::render_scale_profile -- --ignored --nocapture --test-threads=1

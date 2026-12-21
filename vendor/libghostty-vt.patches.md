@@ -263,3 +263,20 @@ Verify with `cargo test --locked --bin hurrdurr -- windows_recent_fallback`
 on Windows and compare CPU seconds for simultaneous output in eight panes.
 Remove the patch and use the upstream facility once it can read row text
 in bulk with matching blank, width, grapheme and iterator semantics.
+
+## 0010 Read plain scrollback rows in bulk
+
+The active patch is `vendor/patches/libghostty-vt/0010-grid-row-ascii.patch`.
+It changes `include/ghostty/vt/grid_ref.h`, `src/lib_vt.zig`,
+`src/terminal/c/main.zig` and `src/terminal/c/grid_ref.zig` under
+`vendor/libghostty-vt` at base `44f2a44df7e8c4a0c6df3f7d872ef3d7ead88e51`.
+This local performance change has no upstream issue or pull request.
+
+Plain recent-output reads and prompt checks can copy a whole row from a
+live grid reference in one call. Width, grapheme or capacity mismatches
+use the original cell reader. The render iterator in 0009 only covers
+the viewport. This change also covers history without moving the viewport.
+
+Run `cargo test --locked --bin hurrdurr -- windows_recent_fallback` on
+Windows and check the sustained-output benchmark with a recent-text wait.
+Remove this patch when upstream exposes equivalent plain grid row reads.

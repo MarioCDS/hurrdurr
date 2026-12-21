@@ -1449,7 +1449,7 @@ impl GhosttyPaneTerminal {
         // Intermediate synchronized-frame positions must not become settled cursors.
         if CURSOR_POSITION_SETTLE_ENABLED && !synchronized_output {
             let cursor_started = crate::render_prof::timer();
-            let cursor_after_write = current_cursor_state(&mut core);
+            let cursor_after_write = cursor_after_pty_write(&mut core);
             crate::render_prof::duration_since("pty.cursor_state_update", cursor_started);
             core.cursor_settle_state
                 .observe(cursor_after_write, Instant::now());
@@ -2564,6 +2564,24 @@ fn render_delay_after_pty_write(
     }
 }
 
+fn cursor_after_pty_write(core: &mut GhosttyPaneCore) -> Option<TerminalCursorState> {
+    // At the live edge the screen cursor already has viewport coordinates.
+    // Avoid updating the entire render state just to settle the caret.
+    #[cfg(windows)]
+    if !core.decscusr_tracker.cursor_shape_overridden()
+        && core.terminal.scrollbar().is_ok_and(windows_recent_fallback::at_bottom)
+    {
+        if let (Ok(x), Ok(y), Ok(visible)) = (
+            core.terminal.cursor_x(),
+            core.terminal.cursor_y(),
+            core.terminal.cursor_visible(),
+        ) {
+            return Some(TerminalCursorState { x, y, visible, shape: 0 });
+        }
+    }
+    current_cursor_state(core)
+}
+
 fn current_cursor_state(core: &mut GhosttyPaneCore) -> Option<TerminalCursorState> {
     let GhosttyPaneCore {
         terminal,
@@ -2873,7 +2891,7 @@ fn windows_powershell_current_prompt_cwd(core: &mut GhosttyPaneCore) -> Option<s
     if core.terminal.active_screen().ok()? != crate::ghostty::ActiveScreen::Primary {
         return None;
     }
-    let cursor = current_cursor_state(core)?;
+    let cursor = cursor_after_pty_write(core)?;
     let rows = core.terminal.rows().ok()?;
     let cols = core.terminal.cols().ok()?;
     if rows == 0 || cols == 0 || cursor.y >= rows {
@@ -2882,6 +2900,15 @@ fn windows_powershell_current_prompt_cwd(core: &mut GhosttyPaneCore) -> Option<s
     let total_rows = core.terminal.total_rows().ok()?;
     let viewport_start = total_rows.saturating_sub(usize::from(rows));
     let cursor_row = viewport_start + usize::from(cursor.y);
+    // A PowerShell prompt must end in '>'. Skip selection formatting for
+    // ordinary output. Keep the full parser for wrapped paths and Unicode.
+    if core
+        .terminal
+        .screen_row_ascii(cursor_row as u32, &mut [0; 512])
+        .is_some_and(|line| !line.trim_end().ends_with('>'))
+    {
+        return None;
+    }
     if core
         .terminal
         .read_text_screen(
@@ -3104,6 +3131,9 @@ fn ghostty_screen_row(
     terminal: &crate::ghostty::Terminal,
     y: u32,
 ) -> Result<String, crate::ghostty::Error> {
+    if let Some(text) = terminal.screen_row_ascii(y, &mut [0; 512]) {
+        return Ok(text.trim_end().to_owned());
+    }
     let mut line = String::new();
     // Keep one page lookup per row and reuse grapheme storage across its cells.
     terminal.for_each_screen_row_cell(y, |wide, graphemes| {
@@ -3122,7 +3152,8 @@ fn ghostty_screen_row(
             }
         }
     })?;
-    Ok(line.trim_end().to_string())
+    line.truncate(line.trim_end().len());
+    Ok(line)
 }
 
 fn ghostty_line_from_cells(
