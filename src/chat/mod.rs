@@ -4,6 +4,7 @@ pub(crate) use advisor::Advisor;
 mod handoff;
 mod progress;
 mod usage;
+mod view;
 
 use std::io::{self, Write};
 use crate::config::Config;
@@ -98,7 +99,7 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
         Some("codex") => Provider::Codex,
         Some("claude") => Provider::Claude,
         other => {
-            println!("hurrdurr chat codex|claude [--resume UUID]");
+            println!("hurrdurr chat codex|claude [--resume UUID] [--plain]");
             println!("hurrdurr chat advise TEXT     local preview, no agent call");
             println!("Configure under Settings > chat. Use /context, /handoff or /exit.");
             return Ok(if matches!(other, None | Some("--help" | "-h" | "help")) { 0 } else { 2 });
@@ -106,7 +107,11 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
     };
     let mut profile = advisor::Profile::default();
     let mut pending = None;
-    let mut session = match &args[1..] {
+    let (params, plain) = match &args[1..] {
+        [rest @ .., flag] if flag == "--plain" => (rest, true),
+        params => (params, false),
+    };
+    let mut session = match params {
         [] => None,
         [flag] if flag == "--receive" => {
             pending = Some(handoff::receive()?);
@@ -116,10 +121,19 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
         [flag, id] if flag == "--resume" && valid_id(id) => Some(id.clone()),
         _ => return Err(io::Error::other("expected --resume UUID")),
     };
-    println!("HurrDurr / {}    /context    /handoff    /exit", provider.name());
     let mut monitor = usage::Monitor::default();
-    println!("One request per line. /help for commands. Settings > chat controls both assistants.");
-    while let Some(line) = input("> ")? {
+    let mut rich = !plain && view::available();
+    let mut prompt_text = "> ".to_owned();
+    if rich {
+        let config = Config::load().config;
+        let ui = view::View::new(&config);
+        ui.header(provider, config.context.enabled, session.is_some());
+        prompt_text = ui.prompt();
+    } else {
+        println!("HurrDurr / {}    /context    /handoff    /exit", provider.name());
+        println!("One request per line. /help for commands. Settings > chat controls both assistants.");
+    }
+    while let Some(line) = input(&prompt_text)? {
         let checked = line == "/check" || line.starts_with("/check ");
         let config = Config::load().config;
         let ctx = &config.context;
@@ -133,7 +147,19 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
                 if let Some(id) = &session {
                     println!("Session {id}");
                 }
-                monitor.status(ctx.enabled);
+                let ui = rich.then(|| view::View::new(&config));
+                monitor.status(ctx, ui.as_ref());
+                continue;
+            }
+            "/plain" | "/rich" => {
+                rich = line == "/rich" && view::available();
+                if rich {
+                    prompt_text = view::View::new(&config).prompt();
+                    println!("Formatted replies on.");
+                } else {
+                    prompt_text = "> ".to_owned();
+                    println!("Plain Markdown. Use /rich in a color terminal to switch back.");
+                }
                 continue;
             }
             _ if checked => {}
@@ -168,7 +194,7 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
             }
             cmd if cmd.starts_with('/') => {
                 println!("/context   /handoff   /compact   /notes   /discard   /exit");
-                println!("/check TEXT   /profile   /default   /settings");
+                println!("/check TEXT   /profile   /default   /settings   /plain   /rich");
                 println!("/check lets you apply the suggestion, change effort, keep settings or cancel.");
                 continue;
             }
@@ -201,12 +227,18 @@ pub(crate) fn run(args: &[String]) -> io::Result<i32> {
         };
         profile = next;
         pending = None;
-        println!("{}", reply.text);
+        let ui = rich.then(|| view::View::new(&config));
+        if let Some(view) = &ui {
+            view.response(provider, &reply, &profile)?;
+            prompt_text = view.prompt();
+        } else {
+            println!("{}", reply.text);
+        }
         session = Some(reply.id);
         if ctx.enabled {
             // Honor a settings change made while this turn was in flight.
             let latest = Config::load().config.context;
-            if latest.enabled && monitor.observe(reply.usage, &latest) >= 2 {
+            if latest.enabled && monitor.observe(reply.usage, &latest, ui.as_ref()) >= 2 {
                 handoff::handle(provider, &mut session, &mut pending, &latest, &mut monitor,
                     latest.automatic_handoff && ctx.automatic_handoff, false);
             }

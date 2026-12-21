@@ -101,8 +101,8 @@ pub(super) fn classify(line: &str) -> Option<Hint> {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Profile {
-    model: Option<String>,
-    effort: Option<&'static str>,
+    pub(super) model: Option<String>,
+    pub(super) effort: Option<&'static str>,
 }
 
 impl Profile {

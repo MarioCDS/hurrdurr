@@ -155,6 +155,12 @@ pub(crate) fn local_server_connection_error(error: std::io::Error) -> std::io::E
     )
 }
 
+pub(crate) fn chat_ansi_supported() -> bool {
+    // Use the same capability check and VT output setup as our cursor commands.
+    use crossterm::Command as _;
+    crossterm::style::ResetColor.is_ansi_code_supported()
+}
+
 pub(crate) fn windows_virtual_terminal_input_active() -> bool {
     use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
     use windows_sys::Win32::System::Console::{

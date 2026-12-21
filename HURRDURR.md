@@ -1,6 +1,18 @@
-# HurrDurr v1.1.1 for Windows x64
+# HurrDurr v1.2.0 for Windows x64
 
-Extract the entire ZIP into its own folder. Keep the ConPTY runtime and notices beside the executable. Double-click `Start HurrDurr.cmd` to use the included lightweight profile with automatic version and agent manifest checks disabled. To start with the regular configuration, launch from a terminal with `.\hurrdurr.exe --session hd-v111`. A separate session avoids attaching to a server from an older build. This version stores its own configuration and sessions. Older sessions and hook installations stay separate. Use Settings > integrations to set up hooks for this version. To isolate your test settings, set `$env:HURRDURR_CONFIG_PATH = (Resolve-Path .\example.toml).Path` before launch. The example starts with both assistants disabled.
+Extract the entire ZIP into its own folder. Keep the ConPTY runtime and notices beside the executable. Double-click `Start HurrDurr.cmd` to use the included lightweight profile with automatic version and agent manifest checks disabled. To start with the regular configuration, launch from a terminal with `.\hurrdurr.exe --session hd-v120`. A separate session avoids attaching to a server from an older build. This version stores its own configuration and sessions. Older sessions and hook installations stay separate. Use Settings > integrations to set up hooks for this version. To isolate your test settings, set `$env:HURRDURR_CONFIG_PATH = (Resolve-Path .\example.toml).Path` before launch. The example starts with both assistants disabled.
+
+## Guided chat appearance
+
+In an interactive color terminal, replies follow the configured HurrDurr theme. Use Ctrl+B, then S to preview themes. The next reply picks up saved colors. Each answer identifies the provider and shows the reported model, a requested model override or "provider default" when the name is unknown. An effort badge appears when HurrDurr set the effort for that turn.
+
+Turn on **Settings > chat > Context warnings and handoff** for the usage meter. Each completed turn with a known snapshot shows the approximate percentage of the context window used. The meter changes color at the configured thresholds. Use `/context` for the latest snapshot. When no snapshot is available, the UI says so. Automatic handoff is a separate switch.
+
+Headings, emphasis, links, lists, task boxes, block quotes, inline code and simple pipe tables render directly in scrollback. Fenced code uses lightweight highlighting for common languages such as Rust, Python, TypeScript, PowerShell, SQL and JSON. Complex Markdown and unknown languages may stay literal. This is a terminal renderer with line-based highlighting.
+
+- `/plain` shows future replies as raw Markdown. `/rich` restores formatting in a supported terminal.
+- Start in plain mode with `hurrdurr chat codex --plain` or `hurrdurr chat claude --resume UUID --plain`. Redirected output, a nonempty `NO_COLOR` variable or `TERM=dumb` disables the new styling.
+- Presentation is local. No extra model requests are made for formatting. Notes, handoffs and provider inputs keep their original text.
 
 ## Try a guided chat
 
@@ -92,16 +104,16 @@ $env:HURRDURR_CONFIG_PATH = (Resolve-Path .\example.toml).Path
 .\hurrdurr.exe --session hd-demo
 ```
 
-Closing a client normally detaches it. After saving your work, end the named session and its processes with `.\hurrdurr.exe --session hd-demo server stop` or replace `hd-demo` with `hd-v111` for the first example.
+Closing a client normally detaches it. After saving your work, end the named session and its processes with `.\hurrdurr.exe --session hd-demo server stop` or replace `hd-demo` with `hd-v120` for the first example.
 
 ## Optional Jujutsu commands
 
 Use a recent [jj CLI](https://docs.jj-vcs.dev/latest/cli-reference/) on PATH. It is not bundled. The v0.5.0 checks used jj 0.48.0. Use a short repository path on Windows if jj fails while writing its index. From a local jj repository, with the named server already running, use the commands below. Adjust the executable path to where you extracted the package.
 
 ```powershell
-hurrdurr.exe --session hd-v111 jj list
-hurrdurr.exe --session hd-v111 jj add review ..\review
-hurrdurr.exe --session hd-v111 jj open review
+hurrdurr.exe --session hd-v120 jj list
+hurrdurr.exe --session hd-v120 jj add review ..\review
+hurrdurr.exe --session hd-v120 jj open review
 ```
 
 Add creates a jj workspace and opens it in a Space under Jujutsu. Open creates another Space for an existing workspace. `jj forget NAME` unregisters it from Jujutsu and leaves its directory and any open Space in place. These commands do not change Git worktree menus or start a background watcher.

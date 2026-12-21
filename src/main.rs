@@ -627,7 +627,7 @@ fn main() -> io::Result<()> {
         println!("       hurrdurr channel <subcommand> ...");
         println!("       hurrdurr workspace <subcommand> ...");
         println!("       hurrdurr worktree <subcommand> ...");
-        println!("       hurrdurr chat codex|claude [--resume ID]");
+        println!("       hurrdurr chat codex|claude [--resume ID] [--plain]");
         println!("       hurrdurr jj list | add NAME DIRECTORY | open NAME | forget NAME");
         println!("       hurrdurr tab <subcommand> ...");
         println!("       hurrdurr notification <subcommand> ...");

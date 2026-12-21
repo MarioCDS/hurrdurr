@@ -481,6 +481,11 @@ mod windows;
 pub use windows::*;
 
 #[cfg(not(windows))]
+pub(crate) fn chat_ansi_supported() -> bool {
+    true
+}
+
+#[cfg(not(windows))]
 pub(crate) fn packaged_codex() -> Option<std::path::PathBuf> {
     None
 }

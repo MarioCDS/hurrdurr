@@ -8,6 +8,7 @@ pub(super) struct Reply {
     pub id: String,
     pub text: String,
     pub usage: Option<usage::Usage>,
+    pub model: Option<String>,
 }
 
 #[derive(Default)]
@@ -28,6 +29,13 @@ impl Stream {
     fn read(&mut self, provider: Provider, v: &Value, ctx: &Context) {
         let kind = v["type"].as_str().unwrap_or_default();
         let reply = &mut self.reply;
+        if provider == Provider::Codex
+            && matches!(kind, "thread.started" | "turn.started" | "turn.completed")
+        {
+            if let Some(model) = v["model"].as_str().and_then(super::view::model_name) {
+                reply.model = Some(model);
+            }
+        }
         match (provider, kind) {
             (Provider::Codex, "thread.started") => {
                 reply.id = v["thread_id"].as_str().unwrap_or_default().into();
@@ -47,10 +55,13 @@ impl Stream {
             (Provider::Codex, "turn.failed") => {
                 self.error = Some(plain(v["error"]["message"].as_str().unwrap_or("turn failed")));
             }
-            (Provider::Claude, "assistant") if v["parent_tool_use_id"].is_null() && ctx.enabled => {
+            (Provider::Claude, "assistant") if v["parent_tool_use_id"].is_null() => {
                 let message = &v["message"];
-                self.last_model = message["model"].as_str().unwrap_or_default().into();
-                self.last_tokens = usage::claude_tokens(&message["usage"]);
+                reply.model = message["model"].as_str().and_then(super::view::model_name);
+                if ctx.enabled {
+                    self.last_model = message["model"].as_str().unwrap_or_default().into();
+                    self.last_tokens = usage::claude_tokens(&message["usage"]);
+                }
             }
             (Provider::Claude, "result") => {
                 self.done = true;
@@ -59,9 +70,16 @@ impl Stream {
                 if v["is_error"] == true || v["subtype"] != "success" {
                     self.error = Some(reply.text.clone());
                 }
-                let window = v["modelUsage"][self.last_model.as_str()]["contextWindow"]
-                    .as_u64().or(ctx.claude_window);
-                reply.usage = usage::Usage::new(self.last_tokens, window);
+                if reply.model.is_none() {
+                    if let Some(models) = v["modelUsage"].as_object().filter(|m| m.len() == 1) {
+                        reply.model = models.keys().next().and_then(|s| super::view::model_name(s));
+                    }
+                }
+                if ctx.enabled {
+                    let window = v["modelUsage"][self.last_model.as_str()]["contextWindow"]
+                        .as_u64().or(ctx.claude_window);
+                    reply.usage = usage::Usage::new(self.last_tokens, window);
+                }
             }
             _ => {}
         }
@@ -140,7 +158,7 @@ pub(super) fn turn(
         return Err(io::Error::other(format!("incomplete or mismatched session ({status})")));
     }
     if ctx.enabled && provider == Provider::Codex && reply.usage.is_none() {
-        reply.usage = usage::rollout(&reply.id, ctx.codex_window);
+        reply.usage = usage::rollout(&reply.id, ctx.codex_window, &mut reply.model);
     }
     Ok(reply)
 }
@@ -157,5 +175,6 @@ fn hurrdurr_agent_stream_ignores_nested_usage_and_control_codes() {
         stream.read(Provider::Claude, &serde_json::from_str(line).unwrap(), &ctx);
     }
     assert_eq!(stream.reply.text, "ok");
+    assert_eq!(stream.reply.model.as_deref(), Some("a"));
     assert_eq!(stream.reply.usage.unwrap().percent(), 76);
 }
